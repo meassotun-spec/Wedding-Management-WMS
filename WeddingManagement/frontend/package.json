@@ -1,0 +1,1 @@
+{"name":"wedding-ui","type":"module","scripts":{"dev":"vite"},"dependencies":{"vite":"^6.1.0","react":"^19.0.0","react-dom":"^19.0.0"}}

@@ -1,0 +1,3 @@
+import 'dotenv/config';import express from 'express';import cors from 'cors';import api from './routes/api.js';
+if(!process.env.JWT_SECRET||process.env.JWT_SECRET==='replace-with-a-long-random-secret')throw new Error('Set JWT_SECRET in .env');
+const app=express();app.use(cors({origin:process.env.FRONTEND_URL||'http://localhost:5173'}));app.use(express.json({limit:'1mb'}));app.use('/api',api);app.use((err,req,res,next)=>{console.error(err.message);res.status(400).json({error:'Request failed. Check input or database configuration.'})});app.listen(process.env.PORT||4000,()=>console.log('Wedding API ready'));
