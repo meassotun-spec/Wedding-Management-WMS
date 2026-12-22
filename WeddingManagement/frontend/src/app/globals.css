@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #f7f4ef;
+  --surface: #ffffff;
+  --ink: #2c352f;
+  --sage-deep: #22382c;
+  --sage: #45634f;
+  --sage-soft: #e6ece2;
+  --gold: #c4ad82;
+  --border: #e5dfd5;
+}
+
+html,
+body {
+  background-color: var(--bg-cream);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.font-serif-display {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+@media print {
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    width: 100% !important;
+  }
+}
