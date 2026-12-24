@@ -7,7 +7,7 @@
 --   Vendor: vendor@everafter.kh
 -- =====================================================================
 
-USE wedding_management;
+USE wedding_management_wms;
 
 -- Bcrypt hash for 'Password123!' (cost 10)
 -- Note: You can also register new accounts directly via /login

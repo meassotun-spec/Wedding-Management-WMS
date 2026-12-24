@@ -6,11 +6,11 @@
 -- Payments, Telegram Bot Notifications, Reminders, CMS/Sales & Reports.
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS wedding_management
+CREATE DATABASE IF NOT EXISTS wedding_management_wms
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-USE wedding_management;
+USE wedding_management_wms;
 
 -- 1. Users & Authentication (Scope #12, #13)
 CREATE TABLE IF NOT EXISTS users (
