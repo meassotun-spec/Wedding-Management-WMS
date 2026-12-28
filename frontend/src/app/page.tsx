@@ -208,7 +208,7 @@ export default function SalesHomePage() {
 
         <div className="lg:col-span-5">
           <div className="rounded-3xl border border-[#dfd6c7] bg-[#22382c] p-8 text-[#f4efe4] shadow-xl">
-            <p className="text-xs uppercase tracking-[0.2em] text-[#c4ad82]">Live System Snapshot</p>
+            <p className="text-xs uppercase tracking-[0.2em] text-[#c4ad82]">Demo System Preview</p>
             <h2 className="font-serif-display mt-2 text-3xl">Dara &amp; Sokha</h2>
             <p className="mt-1 text-sm text-[#c7d3c9]">Phnom Penh · Grand Ballroom</p>
             <div className="mt-6 grid grid-cols-2 gap-3">
