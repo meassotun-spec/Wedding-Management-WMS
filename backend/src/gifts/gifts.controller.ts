@@ -1,9 +1,12 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Headers,
+  InternalServerErrorException,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -14,7 +17,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import * as QRCode from 'qrcode';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
@@ -47,6 +50,25 @@ class PaymentWebhookDto {
   @IsOptional() @IsString() giverName?: string;
 }
 
+class DemoConfirmDto {
+  @IsString() externalRef: string;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function matchesWebhookSecret(expected: string, supplied?: string): boolean {
+  if (!expected || typeof supplied !== 'string' || !supplied) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(supplied, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 @ApiTags('Gifts, Payment QR & Telegram')
 @Controller()
 export class GiftsController {
@@ -57,14 +79,40 @@ export class GiftsController {
     private readonly config: ConfigService,
   ) {}
 
+  private async assertCanManageGifts(weddingId: number, user: AuthUser): Promise<void> {
+    if (
+      user.role !== 'admin' &&
+      user.role !== 'couple' &&
+      user.role !== 'agency'
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to access gifts and payments.',
+      );
+    }
+    await this.access.assertOwnerOrAdmin(weddingId, user);
+  }
+
+  private async assertGuestBelongsToWedding(
+    weddingId: number,
+    guestId?: number | null,
+  ): Promise<void> {
+    if (guestId === undefined || guestId === null) return;
+
+    const guest = await this.db.queryOne<{ id: number }>(
+      'SELECT id FROM guests WHERE id = ? AND wedding_id = ?',
+      [guestId, weddingId],
+    );
+    if (!guest) throw new NotFoundException('Guest not found for this wedding.');
+  }
+
   @ApiBearerAuth()
   @Get('weddings/:weddingId/gifts')
   async list(@Param('weddingId', ParseIntPipe) weddingId: number, @CurrentUser() user: AuthUser) {
-    await this.access.assertCanAccess(weddingId, user);
+    await this.assertCanManageGifts(weddingId, user);
     const items = await this.db.query<any[]>(
       `SELECT gf.*, g.full_name AS linked_guest_name
        FROM gifts gf
-       LEFT JOIN guests g ON g.id = gf.guest_id
+       LEFT JOIN guests g ON g.id = gf.guest_id AND g.wedding_id = gf.wedding_id
        WHERE gf.wedding_id = ?
        ORDER BY gf.id DESC`,
       [weddingId],
@@ -76,13 +124,13 @@ export class GiftsController {
   }
 
   @ApiBearerAuth()
-  @Get('weddings/:weddingId/gifts/suggest-guests')
+   @Get('weddings/:weddingId/gifts/suggest-guests')
   async suggestGuests(
     @Param('weddingId', ParseIntPipe) weddingId: number,
     @CurrentUser() user: AuthUser,
     @Query('q') q?: string,
   ) {
-    await this.access.assertCanAccess(weddingId, user);
+    await this.assertCanManageGifts(weddingId, user);
     const term = (q || '').trim();
     return this.db.query(
       `SELECT id, full_name, phone, side
@@ -101,7 +149,8 @@ export class GiftsController {
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateGiftDto,
   ) {
-    await this.access.assertCanAccess(weddingId, user, true);
+    await this.assertCanManageGifts(weddingId, user);
+    await this.assertGuestBelongsToWedding(weddingId, dto.guestId);
     const ref = `GIFT-${randomUUID().slice(0, 8).toUpperCase()}`;
     const res = await this.db.execute(
       `INSERT INTO gifts (wedding_id, guest_id, giver_name, amount, currency, method, status, payment_ref, note)
@@ -122,14 +171,20 @@ export class GiftsController {
     const tgResult = await this.telegram.sendMessage({
       weddingId,
       eventType: 'gift',
-      text: `🎁 <b>New Wedding Gift</b>\nFrom: <b>${dto.giverName.trim()}</b>\nAmount: <b>${Number(dto.amount).toFixed(2)} ${dto.currency || 'USD'}</b>\nMethod: ${(dto.method || 'khqr').toUpperCase()}\nRef: <code>${ref}</code>`,
+       text: `🎁 <b>New Wedding Gift</b>\nFrom: <b>${escapeHtml(dto.giverName.trim())}</b>\nAmount: <b>${Number(dto.amount).toFixed(2)} ${escapeHtml(dto.currency || 'USD')}</b>\nMethod: ${escapeHtml((dto.method || 'khqr').toUpperCase())}\nRef: <code>${escapeHtml(ref)}</code>`,
     });
 
     if (tgResult.delivered) {
-      await this.db.execute('UPDATE gifts SET telegram_notified = 1 WHERE id = ?', [res.insertId]);
+      await this.db.execute(
+        'UPDATE gifts SET telegram_notified = 1 WHERE id = ? AND wedding_id = ?',
+        [res.insertId, weddingId],
+      );
     }
 
-    const created = await this.db.queryOne('SELECT * FROM gifts WHERE id = ?', [res.insertId]);
+    const created = await this.db.queryOne(
+      'SELECT * FROM gifts WHERE id = ? AND wedding_id = ?',
+      [res.insertId, weddingId],
+    );
     return { gift: created, telegram: tgResult };
   }
 
@@ -140,7 +195,7 @@ export class GiftsController {
     @CurrentUser() user: AuthUser,
     @Body() dto: GeneratePaymentQrDto,
   ) {
-    await this.access.assertCanAccess(weddingId, user, true);
+    await this.assertCanManageGifts(weddingId, user);
     const wedding = await this.db.queryOne<any>('SELECT title FROM weddings WHERE id = ?', [weddingId]);
     if (!wedding) throw new NotFoundException('Wedding not found.');
     const ref = `PAY-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 4).toUpperCase()}`;
@@ -150,7 +205,7 @@ export class GiftsController {
        VALUES (?, ?, 'khqr_mock', ?, ?, 'pending', ?)`,
       [weddingId, ref, Number(dto.amount), currency, JSON.stringify({ giverName: dto.giverName, note: dto.note })],
     );
-    // Demo KHQR-style payload string (NOT a live bank integration)
+    // Demo KHQR-style payload (NOT a live bank integration).
     const payload = JSON.stringify({
       type: 'EVER_AFTER_DEMO_KHQR',
       ref,
@@ -166,8 +221,30 @@ export class GiftsController {
   @ApiBearerAuth()
   @Get('weddings/:weddingId/payments')
   async listPayments(@Param('weddingId', ParseIntPipe) weddingId: number, @CurrentUser() user: AuthUser) {
-    await this.access.assertCanAccess(weddingId, user);
+    await this.assertCanManageGifts(weddingId, user);
     return this.db.query('SELECT * FROM payments WHERE wedding_id = ? ORDER BY id DESC', [weddingId]);
+  }
+
+  // Authenticated simulation endpoint: only for this wedding's mock payment.
+  // The browser need not know the server's webhook secret.
+  @ApiBearerAuth()
+  @Post('weddings/:weddingId/payments/demo-confirm')
+  async demoConfirm(
+    @Param('weddingId', ParseIntPipe) weddingId: number,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: DemoConfirmDto,
+  ) {
+    await this.assertCanManageGifts(weddingId, user);
+    const payment = await this.db.queryOne<any>(
+      'SELECT * FROM payments WHERE wedding_id = ? AND external_ref = ? AND provider = ?',
+      [weddingId, dto.externalRef, 'khqr_mock'],
+    );
+    if (!payment) throw new NotFoundException('Demo payment reference not found for this wedding.');
+
+    return this.applyDemoPaymentStatus(payment, {
+      externalRef: dto.externalRef,
+      status: 'paid',
+    });
   }
 
   @Public()
@@ -175,47 +252,110 @@ export class GiftsController {
   async paymentWebhook(
     @Headers('x-webhook-secret') secret: string | undefined,
     @Body() dto: PaymentWebhookDto,
-  ) {
+    ) {
     const expected = this.config.get<string>('PAYMENT_WEBHOOK_SECRET', '').trim();
-    if (expected && secret !== expected) {
-      throw new UnauthorizedException('Invalid webhook secret.');
+
+    // Fail closed, even if the server has no configured secret.
+    if (!matchesWebhookSecret(expected, secret)) {
+      throw new UnauthorizedException('Invalid or unconfigured webhook secret.');
     }
 
     const payment = await this.db.queryOne<any>(
-      'SELECT * FROM payments WHERE external_ref = ?',
-      [dto.externalRef],
+      'SELECT * FROM payments WHERE external_ref = ? AND provider = ?',
+      [dto.externalRef, 'khqr_mock'],
     );
-    if (!payment) throw new NotFoundException('Payment reference not found.');
+    if (!payment) throw new NotFoundException('Demo payment reference not found.');
 
-    // Idempotent check
-    if (payment.status === 'paid') {
-      return { ok: true, idempotent: true, status: 'paid' };
+    return this.applyDemoPaymentStatus(payment, dto);
+  }
+
+  private async applyDemoPaymentStatus(payment: any, dto: PaymentWebhookDto) {
+    const amount = Number(payment.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Invalid stored payment amount.');
+    }
+    if (payment.provider !== 'khqr_mock') {
+      throw new ForbiddenException('Only demo QR payments can be simulated.');
+    }
+    if (dto.amount !== undefined && Number(dto.amount) !== amount) {
+      throw new BadRequestException('Payment amount does not match the original QR amount.');
     }
 
-    await this.db.execute(
-      'UPDATE payments SET status = ?, paid_at = CASE WHEN ? = "paid" THEN NOW() ELSE paid_at END WHERE id = ?',
-      [dto.status, dto.status, payment.id],
-    );
+    if (payment.status === 'paid') {
+      return { ok: true, idempotent: true, status: 'paid', demoMode: true };
+    }
 
-    if (dto.status === 'paid') {
-      const meta = typeof payment.payload_json === 'string' ? JSON.parse(payment.payload_json || '{}') : (payment.payload_json || {});
-      const giverName = dto.giverName || meta.giverName || 'Wedding Guest';
+    if (dto.status !== 'paid') {
+      await this.db.execute(
+        "UPDATE payments SET status = ? WHERE id = ? AND wedding_id = ? AND provider = 'khqr_mock' AND status <> 'paid'",
+        [dto.status, payment.id, payment.wedding_id],
+      );
+      const current = await this.db.queryOne<{ status: string }>(
+        'SELECT status FROM payments WHERE id = ? AND wedding_id = ?',
+        [payment.id, payment.wedding_id],
+      );
+      return { ok: true, status: current?.status || dto.status, demoMode: true };
+    }
+
+    const parsed = typeof payment.payload_json === 'string'
+      ? JSON.parse(payment.payload_json || '{}')
+      : payment.payload_json;
+    const meta = parsed && typeof parsed === 'object' ? parsed : {};
+    const giverName = meta.giverName || dto.giverName || 'Wedding Guest';
+    const note = 'Demo QR payment (not bank verified)' + (meta.note ? ': ' + String(meta.note) : '');
+
+    // Reuse an existing gift if a previous demo request already inserted it.
+    // The original schema should enforce uniqueness of payment_ref.
+    let gift = await this.db.queryOne<{ id: number }>(
+      'SELECT id FROM gifts WHERE wedding_id = ? AND payment_ref = ?',
+      [payment.wedding_id, payment.external_ref],
+    );
+     if (!gift) {
       const giftRes = await this.db.execute(
         `INSERT IGNORE INTO gifts (wedding_id, giver_name, amount, currency, method, status, payment_ref, note)
          VALUES (?, ?, ?, ?, 'khqr', 'confirmed', ?, ?)`,
-        [payment.wedding_id, giverName, Number(dto.amount ?? payment.amount), payment.currency, payment.external_ref, meta.note || 'Paid via QR'],
+        [payment.wedding_id, giverName, amount, payment.currency, payment.external_ref, note],
       );
-      if (giftRes.insertId) {
-        await this.db.execute('UPDATE payments SET gift_id = ? WHERE id = ?', [giftRes.insertId, payment.id]);
+      gift = giftRes.insertId
+        ? { id: giftRes.insertId }
+        : await this.db.queryOne<{ id: number }>(
+            'SELECT id FROM gifts WHERE wedding_id = ? AND payment_ref = ?',
+            [payment.wedding_id, payment.external_ref],
+          );
+    }
+    if (!gift) throw new InternalServerErrorException('Unable to record demo payment gift.');
+
+    // Conditionally complete the mock payment. Only the request that updates
+    // the row sends the Telegram alert. A real integration needs a transaction.
+    const result = await this.db.execute(
+      `UPDATE payments SET status = 'paid', paid_at = NOW(), gift_id = ?
+       WHERE id = ? AND wedding_id = ? AND provider = 'khqr_mock' AND status <> 'paid'`,
+      [gift.id, payment.id, payment.wedding_id],
+    );
+    if (result.affectedRows === 0) {
+      const current = await this.db.queryOne<{ status: string }>(
+        'SELECT status FROM payments WHERE id = ? AND wedding_id = ?',
+        [payment.id, payment.wedding_id],
+      );
+      if (current?.status === 'paid') {
+         return { ok: true, idempotent: true, status: 'paid', demoMode: true };
       }
-      await this.telegram.sendMessage({
-        weddingId: payment.wedding_id,
-        eventType: 'payment',
-        text: `✅ <b>Payment Confirmed</b>\nFrom: <b>${giverName}</b>\nAmount: <b>${Number(dto.amount ?? payment.amount).toFixed(2)} ${payment.currency}</b>\nRef: <code>${payment.external_ref}</code>`,
-      });
+      throw new InternalServerErrorException('Unable to complete demo payment.');
     }
 
-    return { ok: true, status: dto.status };
+    const tgResult = await this.telegram.sendMessage({
+      weddingId: payment.wedding_id,
+      eventType: 'payment',
+      text: `✅ <b>Demo Payment Confirmed (Simulation)</b>\nFrom: <b>${escapeHtml(giverName)}</b>\nAmount: <b>${amount.toFixed(2)} ${escapeHtml(payment.currency)}</b>\nRef: <code>${escapeHtml(payment.external_ref)}</code>`,
+    });
+    if (tgResult.delivered) {
+      await this.db.execute(
+        'UPDATE gifts SET telegram_notified = 1 WHERE id = ? AND wedding_id = ?',
+        [gift.id, payment.wedding_id],
+      );
+    }
+
+    return { ok: true, status: 'paid', demoMode: true };
   }
 
   @ApiBearerAuth()
@@ -225,7 +365,7 @@ export class GiftsController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthUser,
   ) {
-    await this.access.assertCanAccess(weddingId, user, true);
+     await this.assertCanManageGifts(weddingId, user);
     await this.db.execute('DELETE FROM gifts WHERE id = ? AND wedding_id = ?', [id, weddingId]);
     return { ok: true };
   }

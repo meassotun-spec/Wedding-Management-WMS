@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { AuthUser } from '../common/types/auth.types';
@@ -8,7 +12,26 @@ export class WeddingsService {
   constructor(
     private readonly db: DatabaseService,
     private readonly access: WeddingAccessService,
-  ) {}
+  ) { }
+  private assertManagerRole(user: AuthUser): void {
+    if (
+      user.role !== 'admin' &&
+      user.role !== 'couple' &&
+      user.role !== 'agency'
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to manage weddings.',
+      );
+    }
+  }
+
+  private async assertCanManageWedding(
+    id: number,
+    user: AuthUser,
+  ): Promise<void> {
+    this.assertManagerRole(user);
+    await this.access.assertOwnerOrAdmin(id, user);
+  }
 
   async listForUser(user: AuthUser) {
     if (user.role === 'admin') {
@@ -40,6 +63,8 @@ export class WeddingsService {
   }
 
   async create(user: AuthUser, dto: any) {
+    this.assertManagerRole(user);
+
     const result = await this.db.execute(
       `INSERT INTO weddings (owner_id, title, bride_name, groom_name, event_date, event_time, venue_name, location, map_url, budget, currency, telegram_chat_id, cover_image_url, notes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -64,7 +89,7 @@ export class WeddingsService {
   }
 
   async update(id: number, user: AuthUser, dto: any) {
-    await this.access.assertCanAccess(id, user, true);
+    await this.assertCanManageWedding(id, user);
     const w = await this.db.queryOne<any>('SELECT * FROM weddings WHERE id = ?', [id]);
     if (!w) throw new NotFoundException('Wedding not found.');
     await this.db.execute(
@@ -94,8 +119,11 @@ export class WeddingsService {
   }
 
   async remove(id: number, user: AuthUser) {
-    await this.access.assertOwnerOrAdmin(id, user);
-    await this.db.execute('DELETE FROM weddings WHERE id = ?', [id]);
+    await this.assertCanManageWedding(id, user);
+    await this.db.execute(
+      'DELETE FROM weddings WHERE id = ?',
+      [id],
+    );
     return { ok: true };
   }
 
@@ -110,7 +138,7 @@ export class WeddingsService {
   }
 
   async addMember(weddingId: number, user: AuthUser, dto: { email: string; memberRole: string; permissionsNote?: string }) {
-    await this.access.assertOwnerOrAdmin(weddingId, user);
+    await this.assertCanManageWedding(weddingId, user);
     const target = await this.db.queryOne<{ id: number }>(
       'SELECT id FROM users WHERE email = ?',
       [dto.email.trim().toLowerCase()],
@@ -126,7 +154,7 @@ export class WeddingsService {
   }
 
   async removeMember(weddingId: number, memberId: number, user: AuthUser) {
-    await this.access.assertOwnerOrAdmin(weddingId, user);
+    await this.assertCanManageWedding(weddingId, user);
     await this.db.execute('DELETE FROM wedding_members WHERE id = ? AND wedding_id = ?', [memberId, weddingId]);
     return { ok: true };
   }
