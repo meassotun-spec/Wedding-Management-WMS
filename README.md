@@ -47,6 +47,8 @@ WeddingManagement/
 ## Demo Accounts (after importing `seed.sql`)
 
 All demo accounts use password: **`Password123!`**
+Demo credentials are for local testing only.
+The admin password must be changed before deployment.
 
 | Role | Email |
 |---|---|

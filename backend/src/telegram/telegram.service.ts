@@ -4,6 +4,14 @@ import { DatabaseService } from '../database/database.service';
 
 export type TelegramEventType = 'gift' | 'payment' | 'reminder' | 'rsvp' | 'test';
 
+export type DeliveryStatus = 'sent' | 'skipped' | 'failed';
+
+export interface TelegramDeliveryResult {
+  delivered: boolean;
+  status: DeliveryStatus;
+  reason?: string;
+}
+
 @Injectable()
 export class TelegramService {
   private readonly logger = new Logger(TelegramService.name);
@@ -18,47 +26,124 @@ export class TelegramService {
     chatId?: string | null;
     eventType: TelegramEventType;
     text: string;
-  }) {
+  }): Promise<TelegramDeliveryResult> {
+    const weddingId = params.weddingId ?? null;
     const botToken = this.config.get<string>('TELEGRAM_BOT_TOKEN', '').trim();
     let targetChatId = params.chatId?.trim() || '';
 
-    if (!targetChatId && params.weddingId) {
-      const wedding = await this.db.queryOne<{ telegram_chat_id: string | null }>(
-        'SELECT telegram_chat_id FROM weddings WHERE id = ?',
-        [params.weddingId],
+    const finish = async (
+      status: DeliveryStatus,
+      reason?: string,
+    ): Promise<TelegramDeliveryResult> => {
+      await this.log(
+        weddingId,
+        targetChatId || null,
+        params.eventType,
+        params.text,
+        status,
+        reason ?? null,
       );
-      targetChatId = wedding?.telegram_chat_id?.trim() || '';
-    }
-    if (!targetChatId) {
-      targetChatId = this.config.get<string>('TELEGRAM_DEFAULT_CHAT_ID', '').trim();
+      return {
+        delivered: status === 'sent',
+        status,
+        ...(reason ? { reason } : {}),
+      };
+    };
+
+    // Wedding-specific events must not silently use a shared default chat.
+    try {
+      if (!targetChatId && weddingId !== null) {
+        const wedding = await this.db.queryOne<{
+          telegram_chat_id: string | null;
+        }>(
+           'SELECT telegram_chat_id FROM weddings WHERE id = ?',
+          [weddingId],
+        );
+
+        if (!wedding) {
+          return finish('skipped', 'Wedding not found for Telegram notification.');
+        }
+
+        targetChatId = wedding.telegram_chat_id?.trim() || '';
+      }
+
+      if (!targetChatId && weddingId === null) {
+        targetChatId = this.config
+          .get<string>('TELEGRAM_DEFAULT_CHAT_ID', '')
+          .trim();
+      }
+    } catch {
+      return finish('failed', 'Could not resolve Telegram chat configuration.');
     }
 
-    if (!botToken || !targetChatId) {
-      await this.log(params.weddingId ?? null, targetChatId || null, params.eventType, params.text, 'skipped', 'TELEGRAM_BOT_TOKEN or chat_id not configured');
-      return { delivered: false, status: 'skipped', reason: 'Telegram token or chat ID not configured.' };
+    if (!botToken) {
+      return finish('skipped', 'Telegram bot token is not configured.');
     }
+
+     if (!targetChatId) {
+      return finish(
+        'skipped',
+        weddingId !== null
+          ? 'Configure a Telegram Chat ID for this wedding.'
+          : 'Telegram chat ID is not configured.',
+      );
+    }
+
+    if (!params.text.trim()) {
+      return finish('skipped', 'Telegram message is empty.');
+    }
+
+    const signal = AbortSignal.timeout(10_000);
 
     try {
-      const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: targetChatId,
-          text: params.text,
-          parse_mode: 'HTML',
-        }),
-      });
+      const res = await fetch(
+        `https://api.telegram.org/bot${botToken}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          redirect: 'error',
+          signal,
+          body: JSON.stringify({
+            chat_id: targetChatId,
+            text: params.text,
+            parse_mode: 'HTML',
+          }),
+        },
+      );
+
       if (!res.ok) {
-        const body = await res.text();
-        await this.log(params.weddingId ?? null, targetChatId, params.eventType, params.text, 'failed', body.slice(0, 240));
-        return { delivered: false, status: 'failed', reason: body.slice(0, 240) };
+        // Never expose the raw response, request URL, or token in errors.
+        return finish('failed', this.httpFailureReason(res.status));
       }
-      await this.log(params.weddingId ?? null, targetChatId, params.eventType, params.text, 'sent', null);
-      return { delivered: true, status: 'sent' };
-    } catch (err: any) {
-      this.logger.warn(`Telegram send failed: ${err?.message}`);
-      await this.log(params.weddingId ?? null, targetChatId, params.eventType, params.text, 'failed', String(err?.message || err).slice(0, 240));
-      return { delivered: false, status: 'failed', reason: String(err?.message || err) };
+
+      const result = (await res.json()) as { ok?: boolean } | null;
+      if (result?.ok !== true) {
+        return finish('failed', 'Telegram did not confirm message delivery.');
+      }
+
+      return finish('sent');
+    } catch {
+      const reason = signal.aborted
+        ? 'Telegram request timed out; delivery could not be confirmed.'
+        : 'Telegram request failed; delivery could not be confirmed.';
+
+      this.logger.warn(reason);
+      return finish('failed', reason);
+    }
+  }
+
+    private httpFailureReason(status: number): string {
+    switch (status) {
+      case 400:
+        return 'Telegram rejected the request. Check chat ID and message format.';
+      case 401:
+        return 'Telegram authentication failed. Check the bot token configuration.';
+      case 403:
+        return 'Telegram access denied. Check bot access and chat permissions.';
+      case 429:
+        return 'Telegram rate limit reached. Wait before trying again.';
+      default:
+        return `Telegram request failed (HTTP ${status}).`;
     }
   }
 
@@ -67,12 +152,17 @@ export class TelegramService {
     chatId: string | null,
     eventType: TelegramEventType,
     message: string,
-    deliveryStatus: 'sent' | 'skipped' | 'failed',
+    deliveryStatus: DeliveryStatus,
     errorMessage: string | null,
-  ) {
-    await this.db.execute(
-      'INSERT INTO telegram_logs (wedding_id, chat_id, event_type, message, delivery_status, error_message) VALUES (?, ?, ?, ?, ?, ?)',
-      [weddingId, chatId, eventType, message, deliveryStatus, errorMessage],
-    );
+  ): Promise<void> {
+    try {
+       await this.db.execute(
+        'INSERT INTO telegram_logs (wedding_id, chat_id, event_type, message, delivery_status, error_message) VALUES (?, ?, ?, ?, ?, ?)',
+        [weddingId, chatId, eventType, message, deliveryStatus, errorMessage],
+      );
+    } catch {
+      // A log failure must not turn a successful send into a failed send.
+      this.logger.warn('Could not save Telegram delivery log.');
+    }
   }
 }

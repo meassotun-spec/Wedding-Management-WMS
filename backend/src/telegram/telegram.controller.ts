@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString } from 'class-validator';
 import { TelegramService } from './telegram.service';
@@ -17,6 +26,13 @@ class TestTelegramDto {
   message?: string;
 }
 
+function escapeTelegramHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 @ApiTags('Telegram Notifications')
 @ApiBearerAuth()
 @Controller('weddings/:weddingId/telegram')
@@ -27,36 +43,65 @@ export class TelegramController {
     private readonly access: WeddingAccessService,
   ) {}
 
+  private async assertCanManageTelegram(
+    weddingId: number,
+    user: AuthUser,
+  ): Promise<void> {
+    if (
+      user.role !== 'admin' &&
+      user.role !== 'couple' &&
+      user.role !== 'agency'
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to access Telegram notifications.',
+      );
+    }
+     await this.access.assertOwnerOrAdmin(weddingId, user);
+  }
+
   @Get('logs')
   async logs(
     @Param('weddingId', ParseIntPipe) weddingId: number,
     @CurrentUser() user: AuthUser,
     @Query('limit') limit?: string,
   ) {
-    await this.access.assertCanAccess(weddingId, user);
-    const max = Math.min(Number(limit) || 30, 100);
+    await this.assertCanManageTelegram(weddingId, user);
+
+    const requested = Number(limit);
+    const max =
+      Number.isSafeInteger(requested) && requested > 0
+        ? Math.min(requested, 100)
+        : 30;
+
     return this.db.query(
       `SELECT * FROM telegram_logs WHERE wedding_id = ? ORDER BY id DESC LIMIT ${max}`,
       [weddingId],
     );
   }
 
-  @Post('test')
+   @Post('test')
   async test(
     @Param('weddingId', ParseIntPipe) weddingId: number,
     @Body() dto: TestTelegramDto,
     @CurrentUser() user: AuthUser,
   ) {
-    await this.access.assertCanAccess(weddingId, user, true);
+    await this.assertCanManageTelegram(weddingId, user);
+
     const wedding = await this.db.queryOne<{ title: string }>(
       'SELECT title FROM weddings WHERE id = ?',
       [weddingId],
     );
+
+    const title = escapeTelegramHtml(wedding?.title ?? 'your wedding');
+    const message = dto.message?.trim();
+
     return this.telegram.sendMessage({
       weddingId,
-      chatId: dto.chatId,
+      chatId: dto.chatId?.trim() || undefined,
       eventType: 'test',
-      text: dto.message || `<b>Ever After WMS</b>\nTest notification for <i>${wedding?.title ?? 'your wedding'}</i>.`,
+      text: message
+        ? escapeTelegramHtml(message)
+        : `<b>Ever After WMS</b>\nTest notification for <i>${title}</i>.`,
     });
   }
 }
