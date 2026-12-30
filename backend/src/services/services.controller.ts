@@ -96,19 +96,34 @@ export class ServicesController {
     private readonly access: WeddingAccessService,
   ) {}
 
-   private async assertManager(weddingId: number, user: AuthUser): Promise<void> {
-    if (!['admin', 'couple', 'agency'].includes(user.role)) {
-      throw new ForbiddenException('Only the wedding owner or admin can manage all services.');
-    }
-    await this.access.assertOwnerOrAdmin(weddingId, user);
+   private async assertManager(
+  weddingId: number,
+  user: AuthUser
+): Promise<void> {
+
+  console.log('SERVICE AUTH DEBUG:', {
+    weddingId: weddingId,
+    userId: user.id,
+    role: user.role,
+  });
+
+  if (!['admin', 'couple', 'agency'].includes(user.role)) {
+    throw new ForbiddenException(
+      'Only the wedding owner or admin can manage all services.'
+    );
   }
 
-  private async assertVendorMember(weddingId: number, user: AuthUser): Promise<void> {
-    if (user.role !== 'vendor') {
-      throw new ForbiddenException('Vendor access is required.');
-    }
-    await this.access.assertCanAccess(weddingId, user);
+  await this.access.assertOwnerOrAdmin(weddingId, user);
+}
+private async assertVendorMember(
+  weddingId: number,
+  user: AuthUser
+): Promise<void> {
+  if (user.role !== 'vendor') {
+    throw new ForbiddenException('Vendor access is required.');
+  }
 
+  await this.access.assertCanAccess(weddingId, user);
     const membership = await this.db.queryOne<{ id: number }>(
       `SELECT wm.id
        FROM wedding_members wm
