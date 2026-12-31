@@ -1,4 +1,12 @@
-import { Controller, Get, Header, Param, ParseIntPipe } from '@nestjs/common';
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
@@ -14,10 +22,24 @@ export class ReportsController {
     private readonly access: WeddingAccessService,
   ) {}
 
+  // General wedding membership is not permission to read private reports.
+  // Match Services & Decoration and the full manager dashboard access rules.
+  private async assertReportManager(weddingId: number, user: AuthUser): Promise<void> {
+    if (!['admin', 'couple', 'agency'].includes(user.role)) {
+      throw new ForbiddenException('Only the wedding owner or admin can access wedding reports.');
+    }
+    await this.access.assertOwnerOrAdmin(weddingId, user);
+  }
+
   @Get('summary')
+  @Header('Cache-Control', 'no-store')
   async summary(@Param('weddingId', ParseIntPipe) weddingId: number, @CurrentUser() user: AuthUser) {
-    await this.access.assertCanAccess(weddingId, user);
+    // Check permissions before running any report queries.
+    await this.assertReportManager(weddingId, user);
+
     const wedding = await this.db.queryOne<any>('SELECT * FROM weddings WHERE id = ?', [weddingId]);
+    if (!wedding) throw new NotFoundException('Wedding not found.');
+
     const guestStats = await this.db.queryOne<any>(
       `SELECT COUNT(*) AS total_invites,
               COALESCE(SUM(party_size), 0) AS total_pax,
@@ -55,7 +77,7 @@ export class ReportsController {
     );
     const giftStats = await this.db.queryOne<any>(
       `SELECT COUNT(*) AS total_gifts,
-              COALESCE(SUM(CASE WHEN status = 'confirmed' THEN amount ELSE 0 END), 0) AS total_gift_amount
+      COALESCE(SUM(CASE WHEN status = 'confirmed' THEN amount ELSE 0 END), 0) AS total_gift_amount
        FROM gifts WHERE wedding_id = ?`,
       [weddingId],
     );
@@ -115,11 +137,15 @@ export class ReportsController {
   @Get('guests.csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="guests-report.csv"')
+  @Header('Cache-Control', 'no-store')
   async guestsCsv(@Param('weddingId', ParseIntPipe) weddingId: number, @CurrentUser() user: AuthUser) {
-    await this.access.assertCanAccess(weddingId, user);
+    // Apply the same permission check to direct CSV download requests.
+    await this.assertReportManager(weddingId, user);
+
     const rows = await this.db.query<any[]>(
       `SELECT g.full_name, g.phone, g.side, g.party_size, g.rsvp_status, g.checked_in, t.name AS table_name
-       FROM guests g LEFT JOIN wedding_tables t ON t.id = g.table_id
+       FROM guests g
+       LEFT JOIN wedding_tables t ON t.id = g.table_id AND t.wedding_id = g.wedding_id
        WHERE g.wedding_id = ? ORDER BY g.full_name ASC`,
       [weddingId],
     );
