@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { MapPin, Calendar, Clock, CheckCircle2, XCircle } from 'lucide-react';
-import { apiFetch, daysUntil, fmtDate } from '@/lib/api';
-import { Badge, Field, Logo, Notice, Rings, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
+import { apiFetch, daysUntil, fmtDate, fmtKhmerDate } from '@/lib/api';
+import { Corners, Gable, LotusBand, titleCls } from '@/components/khmer';
+import { Badge, Field, Logo, Notice, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
 
 export default function PublicInvitePage() {
   const { token } = useParams<{ token: string }>();
@@ -35,7 +36,7 @@ export default function PublicInvitePage() {
         body: JSON.stringify({ rsvp, partySize, note }),
       });
       setInvite((prev: any) => ({ ...prev, rsvp_status: rsvp, party_size: partySize }));
-      setFeedback({ ok: true, text: rsvp === 'yes' ? 'Thank you! We look forward to celebrating with you.' : 'Thank you for letting us know.' });
+      setFeedback({ ok: true, text: rsvp === 'yes' ? 'សូមអរគុណ! Thank you! We look forward to celebrating with you.' : 'សូមអរគុណ! Thank you for letting us know.' });
     } catch (err: any) {
       setFeedback({ ok: false, text: err.message || 'Could not save RSVP.' });
     } finally {
@@ -45,8 +46,9 @@ export default function PublicInvitePage() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-blush p-6">
+      <div className="flex min-h-screen items-center justify-center bg-brand-soft p-6">
         <div role="alert" className="w-full max-w-md rounded-3xl bg-surface p-10 text-center">
+          <Gable className="mx-auto mb-5 w-36 text-gold-strong" />
           <h1 className="text-2xl font-semibold">Invitation unavailable</h1>
           <p className="mt-2 text-muted">{error}</p>
           <p className="mt-4 text-sm text-muted">Check the link with the couple, or scan your QR code again.</p>
@@ -56,36 +58,42 @@ export default function PublicInvitePage() {
   }
 
   if (!invite) {
-    return <div role="status" className="flex min-h-screen items-center justify-center bg-blush text-sm">Opening your invitation...</div>;
+    return <div role="status" className="flex min-h-screen items-center justify-center bg-brand-soft text-sm">Opening your invitation...</div>;
   }
 
   const names = [invite.bride_name, invite.groom_name].filter(Boolean);
+  const heading = names.length ? names.join(' & ') : invite.title;
   const days = daysUntil(invite.event_date);
   const replied = invite.rsvp_status === 'yes' || invite.rsvp_status === 'no';
 
   return (
-    <div className="min-h-screen bg-blush sm:px-6 sm:py-12">
+    <div className="min-h-screen bg-brand-soft sm:px-6 sm:py-12">
       <main className="mx-auto max-w-2xl overflow-hidden bg-surface shadow-float sm:rounded-[32px]">
-        <div className="relative isolate flex min-h-[26rem] flex-col items-center justify-end overflow-hidden bg-brand-deep px-6 pb-12 pt-24 text-center text-white">
-          {invite.cover_image_url ? (
+        <div className="relative isolate overflow-hidden bg-brand-deep text-center text-white">
+          {invite.cover_image_url && (
             <>
               <img src={invite.cover_image_url} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
-              <div className="absolute inset-0 -z-10 bg-gradient-to-t from-brand-deep via-brand-deep/70 to-brand-deep/20" />
+              <div className="absolute inset-0 -z-10 bg-gradient-to-t from-brand-deep via-brand-deep/80 to-brand-deep/75" />
             </>
-          ) : (
-            <Rings className="mb-8 w-52" />
           )}
-          <p className="text-white/90">You are cordially invited to celebrate</p>
-          <h1 className="mt-3 text-4xl font-light leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-6xl">
-            {names.length ? names.join(' & ') : invite.title}
-          </h1>
-          {names.length > 0 && <p className="mt-3 text-white/85">{invite.title}</p>}
+          <div className="relative m-3 overflow-hidden rounded-2xl border border-gold px-5 pb-12 pt-10 sm:m-5 sm:px-12 sm:pb-16 sm:pt-12">
+            <Corners className="-z-10 text-gold/80" />
+            <Gable className="mx-auto w-52 text-gold sm:w-72" />
+            <p lang="km" className="khmer-title mt-5 text-xl text-gold-leaf sm:text-3xl">សិរីមង្គលអាពាហ៍ពិពាហ៍</p>
+            <p className="mt-2 text-white/90">You are cordially invited to celebrate</p>
+            <h1 className={`mt-6 text-4xl font-light leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-6xl ${titleCls(heading)}`}>
+              {heading}
+            </h1>
+            {names.length > 0 && <p className="mt-3 text-white/85">{invite.title}</p>}
+          </div>
+          <LotusBand className="h-7 text-gold" />
         </div>
 
         <div className="px-6 py-10 sm:px-12">
           <div className="text-center">
-            <p className="text-sm text-muted">Dear</p>
-            <p className="mt-1 text-2xl font-semibold [overflow-wrap:anywhere]">{invite.full_name}</p>
+            <p lang="km" className="text-lg text-brand">យើងខ្ញុំសូមគោរពអញ្ជើញ</p>
+            <p className="text-sm text-muted">With respect, we invite</p>
+            <p className={`mt-3 text-2xl font-semibold [overflow-wrap:anywhere] ${titleCls(invite.full_name)}`}>{invite.full_name}</p>
             {(replied || Boolean(invite.checked_in)) && (
               <div className="mt-3 flex flex-wrap justify-center gap-2">
                 {invite.rsvp_status === 'yes' && <Badge tone="success">You are attending</Badge>}
@@ -96,13 +104,14 @@ export default function PublicInvitePage() {
           </div>
 
           <dl className="mt-10 divide-y divide-line border-y border-line">
-            <Detail icon={Calendar} term="Date">
+            <Detail icon={Calendar} khmer="កាលបរិច្ឆេទ" term="Date">
+              <span lang="km" className="block">{fmtKhmerDate(invite.event_date)}</span>
               {fmtDate(invite.event_date)}
               {days !== null && days > 0 && <span className="text-muted"> · in {days} {days === 1 ? 'day' : 'days'}</span>}
             </Detail>
-            {invite.event_time && <Detail icon={Clock} term="Time">{invite.event_time}</Detail>}
+            {invite.event_time && <Detail icon={Clock} khmer="ម៉ោង" term="Time">{invite.event_time}</Detail>}
             {(invite.venue_name || invite.location) && (
-              <Detail icon={MapPin} term="Venue">
+              <Detail icon={MapPin} khmer="ទីកន្លែង" term="Venue">
                 {[invite.venue_name, invite.location].filter(Boolean).join(', ')}
                 {invite.map_url?.startsWith('http') && (
                   <a href={invite.map_url} target="_blank" rel="noreferrer" className="block py-1 font-medium text-brand underline underline-offset-4">Open in maps</a>
@@ -112,21 +121,22 @@ export default function PublicInvitePage() {
           </dl>
 
           <section className="mt-10">
+            <p lang="km" className="text-brand">{replied ? 'ផ្លាស់ប្ដូរចម្លើយរបស់អ្នក' : 'តើលោកអ្នកអាចចូលរួមបានទេ?'}</p>
             <h2 className="text-xl font-semibold">{replied ? 'Change your reply' : 'Will you join us?'}</h2>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <Field label="Number of guests">
+              <Field label="ចំនួនភ្ញៀវ · Number of guests">
                 <input type="number" min={1} max={20} className={inputCls} value={partySize} onChange={(e) => setPartySize(Number(e.target.value) || 1)} />
               </Field>
-              <Field label="Message to the couple">
+              <Field label="ពាក្យជូនពរ · Message to the couple">
                 <input className={inputCls} placeholder="Best wishes!" value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <button type="button" disabled={saving} onClick={() => sendRsvp('yes')} className={`${btnPrimary} !min-h-12`}>
-                <CheckCircle2 className="h-4 w-4" /> Joyfully attending
+                <CheckCircle2 className="h-4 w-4" /> ចូលរួម · Joyfully attending
               </button>
               <button type="button" disabled={saving} onClick={() => sendRsvp('no')} className={`${btnSecondary} !min-h-12`}>
-                <XCircle className="h-4 w-4" /> Unable to attend
+                <XCircle className="h-4 w-4" /> មិនអាចចូលរួម · Unable to attend
               </button>
             </div>
             {feedback && <Notice tone={feedback.ok ? 'success' : 'danger'} className="mt-4">{feedback.text}</Notice>}
@@ -134,6 +144,7 @@ export default function PublicInvitePage() {
 
           {Array.isArray(invite.gallery) && invite.gallery.length > 0 && (
             <section className="mt-12">
+              <p lang="km" className="text-brand">រូបថតរបស់យើង</p>
               <h2 className="text-xl font-semibold">Our photos</h2>
               <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {invite.gallery.map((g: any) => (
@@ -143,17 +154,18 @@ export default function PublicInvitePage() {
             </section>
           )}
         </div>
-        <div className="flex justify-center border-t border-line py-6"><Logo /></div>
+        <LotusBand className="text-gold" />
+        <div className="flex justify-center py-6"><Logo /></div>
       </main>
     </div>
   );
 }
 
-function Detail({ icon: Icon, term, children }: { icon: typeof Calendar; term: string; children: React.ReactNode }) {
+function Detail({ icon: Icon, khmer, term, children }: { icon: typeof Calendar; khmer: string; term: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-4 py-4">
-      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-blush-strong" aria-hidden="true" />
-      <dt className="w-14 shrink-0 text-muted">{term}</dt>
+      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-gold-strong" aria-hidden="true" />
+      <dt className="w-24 shrink-0 text-muted"><span lang="km" className="block">{khmer}</span>{term}</dt>
       <dd className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );

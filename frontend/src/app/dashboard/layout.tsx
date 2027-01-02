@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
 import { AccessDenied, Badge, ConfirmProvider, Logo, Notice, btnGhost } from '@/components/ui';
+import { LotusBand } from '@/components/khmer';
 import { GlobalSearch } from '@/components/global-search';
 import { UserMenu } from '@/components/user-menu';
 import { daysUntil, fmtDate } from '@/lib/api';
@@ -195,6 +196,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           );
         })}
       </nav>
+      <LotusBand className="shrink-0 text-gold/70" />
     </div>
   );
 

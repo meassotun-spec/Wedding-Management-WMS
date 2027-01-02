@@ -6,9 +6,10 @@ import {
   ArrowRight, CalendarDays, CheckCircle2, Clock, Gift, MapPin, Receipt, Sparkles, Users, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
+import { LotusBand, Rosette, titleCls } from '@/components/khmer';
 import { apiFetch, daysUntil, fmtCurrency, fmtDate, fmtGiftTotals, fmtNetAfterGifts, humanize } from '@/lib/api';
 import {
-  AccessDenied, Badge, Card, EmptyState, EmptyWeddingState, LoadingState, Meter, Notice, PageHeader, Rings, StatCard,
+  AccessDenied, Badge, Card, EmptyState, EmptyWeddingState, LoadingState, Meter, Notice, PageHeader, StatCard,
   btnGhost, btnPrimary, btnSecondary,
 } from '@/components/ui';
 
@@ -46,11 +47,11 @@ function WeddingCountdown({ wedding }: { wedding: Wedding }) {
           <div className="absolute inset-0 -z-10 bg-gradient-to-r from-brand-deep via-brand-deep/85 to-brand-deep/40" />
         </>
       ) : (
-        <Rings className="absolute -bottom-10 right-56 -z-10 hidden h-64 lg:block" />
+        <Rosette className="absolute -bottom-40 right-40 -z-10 hidden h-[26rem] w-[26rem] text-gold/45 lg:block" />
       )}
       <div className="flex flex-wrap items-end justify-between gap-6 p-6 sm:p-8">
         <div className="min-w-0">
-          <p className="text-sm text-white/80">{couple || 'Wedding day'}</p>
+          <p className={`text-sm text-gold-leaf ${titleCls(couple)}`}>{couple || 'Wedding day'}</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{fmtDate(wedding.event_date)}</h2>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-white/90">
             {wedding.event_time && (
@@ -62,7 +63,7 @@ function WeddingCountdown({ wedding }: { wedding: Wedding }) {
             </span>
           </div>
         </div>
-        <div className="rounded-2xl bg-white px-6 py-4 text-ink">
+        <div className="rounded-2xl border-2 border-gold bg-white px-6 py-4 text-ink">
           <p className="text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">
             {remainingDays !== null ? Math.abs(remainingDays) : '—'}
           </p>
@@ -71,6 +72,7 @@ function WeddingCountdown({ wedding }: { wedding: Wedding }) {
           </p>
         </div>
       </div>
+      <LotusBand className="text-gold" />
     </section>
   );
 }

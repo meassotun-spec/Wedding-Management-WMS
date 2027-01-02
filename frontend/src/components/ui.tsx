@@ -50,7 +50,7 @@ export function Logo({ inverted = false }: { inverted?: boolean }) {
         <rect width="32" height="32" rx="9" fill={inverted ? 'rgb(255 255 255 / .14)' : 'var(--color-brand)'} />
         <g fill="none" strokeWidth="2.4">
           <circle cx="12.5" cy="17" r="6" stroke="#fff" />
-          <circle cx="19.5" cy="17" r="6" stroke="#f6b9a8" />
+          <circle cx="19.5" cy="17" r="6" stroke="#f0cf87" />
         </g>
       </svg>
       <span className="text-lg font-semibold tracking-tight">Ever After</span>
@@ -64,20 +64,6 @@ export function Avatar({ name }: { name: string }) {
     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blush font-semibold text-blush-strong" aria-hidden="true">
       {name.trim().charAt(0).toUpperCase() || '?'}
     </span>
-  );
-}
-
-/** Two linked wedding rings. Decorative. */
-export function Rings({ className = '' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 400 240" className={className} aria-hidden="true">
-      <g fill="none" strokeWidth="18">
-        <circle cx="140" cy="120" r="100" stroke="#2b8a70" />
-        <circle cx="260" cy="120" r="100" stroke="#f6b9a8" />
-        {/* The first ring passes back over the second at the top crossing. */}
-        <path d="M 174.2 26 A 100 100 0 0 1 221.9 62.6" stroke="#2b8a70" />
-      </g>
-    </svg>
   );
 }
 
@@ -162,7 +148,7 @@ export function Badge({
     success: 'bg-success-soft text-success',
     warning: 'bg-warning-soft text-warning',
     danger: 'bg-danger-soft text-danger',
-    gold: 'bg-blush text-blush-strong',
+    gold: 'bg-gold text-brand-deep',
   }[tone];
   // API values arrive in lowercase ("pending").
   const text = typeof children === 'string' ? children.charAt(0).toUpperCase() + children.slice(1) : children;

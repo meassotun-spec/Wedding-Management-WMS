@@ -93,6 +93,17 @@ export function fmtDate(dateStr?: string | null): string {
   }).format(date);
 }
 
+/** "2027-02-14" -> "ថ្ងៃអាទិត្យ ទី១៤ ខែកុម្ភៈ ឆ្នាំ២០២៧", the way invitations write it. */
+export function fmtKhmerDate(dateStr?: string | null): string {
+  if (!dateStr) return '';
+  const date = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return '';
+  const weekday = ['អាទិត្យ', 'ចន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'][date.getDay()];
+  const month = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'][date.getMonth()];
+  const digits = (n: number) => String(n).replace(/\d/g, (d) => '០១២៣៤៥៦៧៨៩'[Number(d)]);
+  return `ថ្ងៃ${weekday} ទី${digits(date.getDate())} ខែ${month} ឆ្នាំ${digits(date.getFullYear())}`;
+}
+
 /** "deposit_paid" -> "Deposit paid". */
 export function humanize(value?: string | null): string {
   if (!value) return '—';

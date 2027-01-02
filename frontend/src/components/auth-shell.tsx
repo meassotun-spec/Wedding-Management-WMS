@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { Logo, Rings } from '@/components/ui';
+import { LotusBand, Rosette } from '@/components/khmer';
+import { Logo } from '@/components/ui';
 
 /** Two-column frame shared by the sign-in and password pages. */
 export function AuthShell({
@@ -15,11 +16,13 @@ export function AuthShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid min-h-screen bg-surface lg:grid-cols-2">
+    <div className="grid min-h-screen bg-canvas lg:grid-cols-2">
       <div className="relative isolate hidden flex-col justify-between overflow-hidden bg-brand-deep p-12 text-white lg:flex">
-        <Rings className="absolute -bottom-16 -right-40 -z-10 w-[110%] max-w-none" />
+        <Rosette className="absolute -bottom-72 -right-72 -z-10 h-[52rem] w-[52rem] max-w-none text-gold/45" />
+        <LotusBand className="absolute inset-x-0 bottom-0 text-gold" />
         <Link href="/" aria-label="Ever After home"><Logo inverted /></Link>
         <div className="mb-auto mt-20">
+          <p lang="km" className="khmer-title mb-4 text-2xl text-gold-leaf xl:text-3xl">សិរីមង្គលអាពាហ៍ពិពាហ៍</p>
           <p className="max-w-lg text-5xl font-semibold leading-[1.08] tracking-tight">Plan every detail with calm precision.</p>
           <p className="mt-5 max-w-md text-white/85">One workspace for couples, agencies and vendors, from the first invitation to the last gift.</p>
         </div>

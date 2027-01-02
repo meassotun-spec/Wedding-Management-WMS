@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, fmtCurrency } from '@/lib/api';
 import { useAuth } from '@/components/auth-context';
+import { Corners, LotusBand, Rosette } from '@/components/khmer';
 import { UserMenu } from '@/components/user-menu';
 import { Badge, Field, Logo, Notice, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
 
@@ -181,9 +182,11 @@ export default function SalesHomePage() {
         </div>
       </header>
 
-      <section className="overflow-hidden bg-brand-deep text-white">
+      <section className="relative isolate overflow-hidden bg-brand-deep text-white">
+        <Rosette className="absolute -right-64 -top-52 -z-10 h-[56rem] w-[56rem] max-w-none text-gold/10 lg:text-gold/30" />
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:py-24">
           <div className="min-w-0">
+            <p lang="km" className="khmer-title mb-3 text-xl text-gold-leaf sm:text-3xl">សិរីមង្គលអាពាហ៍ពិពាហ៍</p>
             <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl xl:text-6xl">{heroTitle}</h1>
             <p className="mt-5 max-w-xl text-lg text-white/85">{heroSub}</p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -196,12 +199,13 @@ export default function SalesHomePage() {
             </div>
             <ul className="mt-9 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/85">
               {['15 scope modules', '5 user roles', 'Swagger API docs', 'KHQR & Telegram ready'].map((text) => (
-                <li key={text} className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-[#f6b9a8]" aria-hidden="true" /> {text}</li>
+                <li key={text} className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-gold-leaf" aria-hidden="true" /> {text}</li>
               ))}
             </ul>
           </div>
           <HeroPreview />
         </div>
+        <LotusBand className="h-8 text-gold" />
       </section>
 
       <section aria-label="Who it is for" className="mx-auto grid max-w-7xl gap-x-12 gap-y-8 px-4 py-16 sm:px-8 md:grid-cols-3">
@@ -243,7 +247,7 @@ export default function SalesHomePage() {
             {packages.map((pkg) => {
               const featured = Boolean(pkg.is_featured);
               return (
-                <div key={pkg.id} className={`flex flex-col rounded-3xl p-7 sm:p-8 ${featured ? 'bg-brand-deep text-white' : 'border border-line bg-surface'}`}>
+                <div key={pkg.id} className={`flex flex-col rounded-3xl p-7 sm:p-8 ${featured ? 'border-2 border-gold bg-brand-deep text-white' : 'border border-line bg-surface'}`}>
                   <div className="flex min-h-7 items-center justify-between gap-3">
                     <span className={`text-sm ${featured ? 'text-white/80' : 'text-muted'}`}>For {pkg.audience === 'agency' ? 'agencies' : `${pkg.audience}s`}</span>
                     {featured && <Badge tone="gold">Popular</Badge>}
@@ -254,7 +258,7 @@ export default function SalesHomePage() {
                   <ul className="mt-6 flex-1 space-y-3 text-sm">
                     {(pkg.features || []).map((f) => (
                       <li key={f} className="flex items-start gap-2.5">
-                        <Check className={`mt-0.5 h-4 w-4 shrink-0 ${featured ? 'text-[#f6b9a8]' : 'text-brand'}`} aria-hidden="true" />
+                        <Check className={`mt-0.5 h-4 w-4 shrink-0 ${featured ? 'text-gold-leaf' : 'text-brand'}`} aria-hidden="true" />
                         <span>{f}</span>
                       </li>
                     ))}
@@ -269,7 +273,7 @@ export default function SalesHomePage() {
         </div>
       </section>
 
-      <section id="order" className="bg-blush py-20">
+      <section id="order" className="bg-brand-soft py-20">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-8 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Request your wedding workspace</h2>
@@ -305,6 +309,7 @@ export default function SalesHomePage() {
       </section>
 
       <footer className="bg-brand-deep text-white">
+        <LotusBand down className="h-8 text-gold" />
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-10 sm:px-8">
           <Logo inverted />
           <p className="text-sm text-white/80">Wedding Management System. Built with Next.js, NestJS &amp; MySQL. Target release 01/07/2027.</p>
@@ -325,7 +330,7 @@ function HeroPreview() {
               <p className="text-xl font-semibold sm:text-2xl">Dara &amp; Sokha</p>
               <p className="mt-1 text-sm text-white/85">Grand Ballroom, Phnom Penh</p>
             </div>
-            <div className="text-right">
+            <div className="shrink-0 text-right">
               <p className="text-3xl font-semibold leading-none tabular-nums">43</p>
               <p className="text-sm text-white/85">days to go</p>
             </div>
@@ -350,11 +355,14 @@ function HeroPreview() {
             </div>
           </div>
         </div>
-        <div className="absolute -bottom-2 right-0 w-44 rotate-3 rounded-2xl bg-blush p-5 text-center shadow-float max-sm:hidden">
-          <p className="text-[13px] text-blush-strong">You are invited</p>
-          <p className="mt-1 text-lg font-semibold leading-tight">Dara &amp; Sokha</p>
-          <div className="mx-auto mt-3 flex h-24 w-24 items-center justify-center rounded-xl bg-white"><QrCode className="h-16 w-16" strokeWidth={1.5} aria-hidden="true" /></div>
-          <p className="mt-3 text-[13px]">Scan to reply</p>
+        <div className="absolute -bottom-4 right-0 w-48 rotate-3 rounded-2xl bg-[#fffdf7] p-2 text-center shadow-float max-sm:hidden">
+          <div className="relative overflow-hidden rounded-xl border border-gold px-3 py-5 text-brand">
+            <Corners className="text-gold" size="h-20 w-20" />
+            <p lang="km" className="relative text-[13px]">សូមគោរពអញ្ជើញ</p>
+            <p lang="km" className="khmer-title relative text-base">ដារ៉ា និង សុខា</p>
+            <div className="relative mx-auto mt-2 flex h-20 w-20 items-center justify-center rounded-lg bg-white text-ink"><QrCode className="h-16 w-16" strokeWidth={1.5} aria-hidden="true" /></div>
+            <p className="relative mt-2 text-[13px]">Scan to reply</p>
+          </div>
         </div>
       </div>
       <figcaption className="text-[13px] text-white/70 max-sm:-mt-4">Sample data shown for illustration.</figcaption>
