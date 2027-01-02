@@ -25,6 +25,7 @@ import { TelegramService } from '../telegram/telegram.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { AuthUser } from '../common/types/auth.types';
+import { confirmedGiftTotals } from '../common/gift-totals';
 
 class CreateGiftDto {
   @IsOptional() @IsInt() guestId?: number | null;
@@ -117,10 +118,8 @@ export class GiftsController {
        ORDER BY gf.id DESC`,
       [weddingId],
     );
-    const totalConfirmed = items
-      .filter((i) => i.status === 'confirmed')
-      .reduce((s, i) => s + Number(i.amount || 0), 0);
-    return { totalConfirmed, count: items.length, items };
+    const confirmedByCurrency = await confirmedGiftTotals(this.db, weddingId);
+    return { confirmedByCurrency, count: items.length, items };
   }
 
   @ApiBearerAuth()

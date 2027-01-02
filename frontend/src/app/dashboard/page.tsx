@@ -6,7 +6,7 @@ import {
   ArrowRight, CalendarDays, CheckCircle2, Clock, Gift, MapPin, Receipt, Sparkles, Users, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, daysUntil, fmtCurrency, fmtDate, humanize } from '@/lib/api';
+import { apiFetch, daysUntil, fmtCurrency, fmtDate, fmtGiftTotals, fmtNetAfterGifts, humanize } from '@/lib/api';
 import {
   AccessDenied, Badge, Card, EmptyState, EmptyWeddingState, LoadingState, Meter, Notice, PageHeader, Rings, StatCard,
   btnGhost, btnPrimary, btnSecondary,
@@ -330,8 +330,8 @@ function ManagerDashboard({ wedding, weddingId }: DashboardProps) {
             <StatCard
               icon={Gift}
               label="Confirmed gifts"
-              value={fmtCurrency(budget?.totalGifts ?? 0, wedding.currency)}
-              hint={`Net after expenses: ${fmtCurrency(budget?.netAfterGifts ?? 0, wedding.currency)}`}
+              value={fmtGiftTotals(budget?.giftsByCurrency, wedding.currency)}
+              hint={fmtNetAfterGifts(budget?.netAfterGifts ?? 0, budget?.giftsByCurrency, wedding.currency)}
             />
           </div>
 

@@ -4,6 +4,7 @@ import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthUser } from '../common/types/auth.types';
+import { confirmedGiftTotals } from '../common/gift-totals';
 
 /**
  * Scope #15: Mobile App – View Only API
@@ -38,19 +39,19 @@ export class MobileController {
   @Get('weddings/:weddingId/overview')
   async overview(@Param('weddingId', ParseIntPipe) weddingId: number, @CurrentUser() user: AuthUser) {
     await this.access.assertCanAccess(weddingId, user);
-    const wedding = await this.db.queryOne(
+    const wedding = await this.db.queryOne<any>(
       'SELECT id, title, bride_name, groom_name, event_date, event_time, venue_name, location, map_url, budget, currency FROM weddings WHERE id = ?',
       [weddingId],
     );
-    const counts = await this.db.queryOne(
+    const giftsByCurrency = await confirmedGiftTotals(this.db, weddingId);
+    const counts = await this.db.queryOne<any>(
       `SELECT
         (SELECT COUNT(*) FROM guests WHERE wedding_id = ?) AS guests,
         (SELECT COUNT(*) FROM guests WHERE wedding_id = ? AND rsvp_status = 'yes') AS rsvp_yes,
         (SELECT COUNT(*) FROM guests WHERE wedding_id = ? AND checked_in = 1) AS checked_in,
         (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE wedding_id = ?) AS expenses,
-        (SELECT COALESCE(SUM(amount), 0) FROM gifts WHERE wedding_id = ? AND status = 'confirmed') AS gifts,
         (SELECT COUNT(*) FROM stock_items WHERE wedding_id = ? AND status = 'shortage') AS stock_shortages`,
-      [weddingId, weddingId, weddingId, weddingId, weddingId, weddingId],
+      [weddingId, weddingId, weddingId, weddingId, weddingId],
     );
     const nextReminders = await this.db.query(
       'SELECT id, title, event_date, event_time, status FROM reminders WHERE wedding_id = ? ORDER BY event_date ASC LIMIT 5',
@@ -60,6 +61,17 @@ export class MobileController {
       'SELECT id, giver_name, amount, currency, method, created_at FROM gifts WHERE wedding_id = ? AND status = "confirmed" ORDER BY id DESC LIMIT 5',
       [weddingId],
     );
-    return { readOnly: true, wedding, counts, nextReminders, recentGifts };
+    return {
+      readOnly: true,
+      wedding,
+      counts: {
+        ...counts,
+        // Wedding currency only, as a decimal string like `expenses`.
+        gifts: giftsByCurrency[wedding?.currency === 'KHR' ? 'KHR' : 'USD'].toFixed(2),
+        giftsByCurrency,
+      },
+      nextReminders,
+      recentGifts,
+    };
   }
 }

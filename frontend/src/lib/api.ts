@@ -47,13 +47,32 @@ export async function apiFetch<T = any>(
 export function fmtCurrency(amount: number | string | null | undefined, currency = 'USD'): string {
   const n = Number(amount || 0);
   if (currency === 'KHR') {
-    return `${Math.round(n).toLocaleString('en-US')} ៛`;
+    return `${Math.round(n).toLocaleString('en-US')}\u00A0៛`;
   }
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: 2,
   }).format(n);
+}
+
+export type GiftTotals = Partial<Record<'USD' | 'KHR', number>>;
+
+/** "$200.00 + 400,000 ៛": wedding currency first, other currencies only when present. */
+export function fmtGiftTotals(totals: GiftTotals | null | undefined, weddingCurrency: 'USD' | 'KHR' = 'USD'): string {
+  const other = weddingCurrency === 'USD' ? 'KHR' : 'USD';
+  const main = Number(totals?.[weddingCurrency] ?? 0);
+  const extra = Number(totals?.[other] ?? 0);
+  if (!extra) return fmtCurrency(main, weddingCurrency);
+  if (!main) return fmtCurrency(extra, other);
+  return `${fmtCurrency(main, weddingCurrency)} + ${fmtCurrency(extra, other)}`;
+}
+
+/** Net is in the wedding currency; says so when gifts in the other currency are left out. */
+export function fmtNetAfterGifts(net: number, totals: GiftTotals | null | undefined, weddingCurrency: 'USD' | 'KHR' = 'USD'): string {
+  const other = weddingCurrency === 'USD' ? 'KHR' : 'USD';
+  const note = Number(totals?.[other] ?? 0) > 0 ? ` (${other} gifts not counted)` : '';
+  return `Net after expenses: ${fmtCurrency(net, weddingCurrency)}${note}`;
 }
 
 export function daysUntil(dateStr?: string | null): number | null {

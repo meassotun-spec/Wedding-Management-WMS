@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gift, QrCode, Send, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, errorMessage, fmtCurrency, humanize } from '@/lib/api';
+import { apiFetch, errorMessage, fmtCurrency, fmtGiftTotals, humanize } from '@/lib/api';
 import {
   AccessDenied, Badge, Card, EmptyState, EmptyWeddingState, Field, LoadingState, Notice, PageHeader,
   btnDanger, btnPrimary, btnSecondary, inputCls, useConfirm,
@@ -14,20 +14,6 @@ const BLANK_FORM = { giverName: '', guestId: '' as string | number, amount: '', 
 function hasGiftPermission(role: string, accessRole?: string): boolean {
   return role === 'admin' ||
     ((role === 'couple' || role === 'agency') && accessRole === 'owner');
-}
-
-function confirmedTotals(items: any[], defaultCurrency: 'USD' | 'KHR') {
-  const totals: Partial<Record<'USD' | 'KHR', number>> = {};
-  for (const gift of items) {
-    if (gift.status !== 'confirmed') continue;
-    if (gift.currency !== 'USD' && gift.currency !== 'KHR') continue;
-    const currency: 'USD' | 'KHR' = gift.currency;
-    const amount = Number(gift.amount);
-    if (!Number.isFinite(amount)) continue;
-    totals[currency] = (totals[currency] ?? 0) + amount;
-  }
-  if (!Object.keys(totals).length) totals[defaultCurrency] = 0;
-  return totals;
 }
 
 export default function GiftsPage() {
@@ -179,11 +165,7 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
     );
   }
 
-  const totals = confirmedTotals(giftsData.items, defaultCurrency);
-  const confirmedLabel = (['USD', 'KHR'] as const)
-    .filter((currency) => totals[currency] !== undefined)
-    .map((currency) => fmtCurrency(totals[currency] ?? 0, currency))
-    .join(' / ');
+  const confirmedLabel = fmtGiftTotals(giftsData.confirmedByCurrency, defaultCurrency);
 
   const saveGift = async (e: React.FormEvent) => {
     e.preventDefault();

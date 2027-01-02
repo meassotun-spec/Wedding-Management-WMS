@@ -3,7 +3,7 @@
 import { Download, Gift, Printer, Receipt, Send, Users } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
 import { useAction, useApi } from '@/components/use-api';
-import { apiFetch, fmtCurrency, humanize } from '@/lib/api';
+import { apiFetch, fmtCurrency, fmtGiftTotals, fmtNetAfterGifts, humanize } from '@/lib/api';
 import { Card, EmptyWeddingState, LoadingState, Notice, PageHeader, StatCard, btnPrimary, btnSecondary } from '@/components/ui';
 
 type Row = { label: string; value: number };
@@ -42,6 +42,10 @@ export default function ReportsPage() {
   const guests = summary?.guests;
   const budget = summary?.budget;
   const breakdowns = summary?.breakdowns;
+  const giftRows: any[] = breakdowns?.giftsByMethod ?? [];
+  // Wedding currency first, then the other one if any gift uses it.
+  const used = [cur, cur === 'USD' ? 'KHR' : 'USD'].filter((currency) => giftRows.some((r) => r.currency === currency));
+  const giftCurrencies = used.length ? used : [cur];
 
   const exportCsv = () => run(async () => {
     const csv = await apiFetch<string>(`/weddings/${activeWeddingId}/reports/guests.csv`);
@@ -77,7 +81,7 @@ export default function ReportsPage() {
             <StatCard icon={Send} label="Invitations" value={guests?.total_invites ?? 0} hint={`${guests?.rsvp_yes ?? 0} yes · ${guests?.rsvp_no ?? 0} no · ${guests?.rsvp_pending ?? 0} waiting`} />
             <StatCard icon={Users} label="Confirmed guests" value={guests?.confirmed_pax ?? 0} hint={`${guests?.checked_in_count ?? 0} checked in`} />
             <StatCard icon={Receipt} label="Total expenses" value={fmtCurrency(budget?.totalExpenses, cur)} hint={`Budget: ${fmtCurrency(budget?.plannedBudget, cur)}`} tone={budget?.overBudget ? 'alert' : 'default'} />
-            <StatCard icon={Gift} label="Total gifts" value={fmtCurrency(budget?.totalGifts, cur)} hint={`Net after expenses: ${fmtCurrency(budget?.netAfterGifts, cur)}`} />
+            <StatCard icon={Gift} label="Total gifts" value={fmtGiftTotals(budget?.giftsByCurrency, cur)} hint={fmtNetAfterGifts(budget?.netAfterGifts, budget?.giftsByCurrency, cur)} />
           </div>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -88,7 +92,15 @@ export default function ReportsPage() {
               <BarList currency={cur} empty="No services yet." rows={(breakdowns?.servicesByCategory ?? []).map((r: any) => ({ label: `${humanize(r.category)} (${r.count})`, value: Number(r.total_cost) || 0 }))} />
             </Card>
             <Card title="Gifts by method">
-              <BarList currency={cur} empty="No gifts yet." rows={(breakdowns?.giftsByMethod ?? []).map((r: any) => ({ label: `${humanize(r.method)} (${r.count})`, value: Number(r.total_amount) || 0 }))} />
+              {/* One chart per currency: dollar and riel bars cannot share a scale. */}
+              <div className="space-y-6">
+                {giftCurrencies.map((currency) => (
+                  <div key={currency}>
+                    {giftCurrencies.length > 1 && <h3 className="mb-3 text-sm text-muted">{currency}</h3>}
+                    <BarList currency={currency} empty="No gifts yet." rows={giftRows.filter((r) => r.currency === currency).map((r) => ({ label: `${humanize(r.method)} (${r.count})`, value: Number(r.total_amount) || 0 }))} />
+                  </div>
+                ))}
+              </div>
             </Card>
           </div>
         </>

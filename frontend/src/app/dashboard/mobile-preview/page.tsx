@@ -3,7 +3,7 @@
 import { Lock } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
 import { useApi } from '@/components/use-api';
-import { daysUntil, fmtCurrency, fmtDate } from '@/lib/api';
+import { daysUntil, fmtCurrency, fmtDate, fmtGiftTotals } from '@/lib/api';
 import { Badge, EmptyWeddingState, LoadingState, Notice, PageHeader } from '@/components/ui';
 
 export default function MobilePreviewPage() {
@@ -51,7 +51,7 @@ export default function MobilePreviewPage() {
                   ['Guests', c?.guests ?? 0],
                   ['RSVP yes', c?.rsvp_yes ?? 0],
                   ['Expenses', fmtCurrency(c?.expenses ?? 0, w?.currency)],
-                  ['Gifts', fmtCurrency(c?.gifts ?? 0, w?.currency)],
+                  ['Gifts', fmtGiftTotals(c?.giftsByCurrency, w?.currency)],
                 ].map(([k, v]) => (
                   <div key={String(k)} className="min-w-0 rounded-2xl bg-surface p-4 shadow-card">
                     <p className="text-[13px] text-muted">{k}</p>

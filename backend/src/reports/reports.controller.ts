@@ -12,6 +12,7 @@ import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AuthUser } from '../common/types/auth.types';
+import { confirmedGiftTotals } from '../common/gift-totals';
 
 @ApiTags('Reports & Dashboard Analytics')
 @ApiBearerAuth()
@@ -75,20 +76,15 @@ export class ReportsController {
        FROM expenses WHERE wedding_id = ?`,
       [weddingId],
     );
-    const giftStats = await this.db.queryOne<any>(
-      `SELECT COUNT(*) AS total_gifts,
-      COALESCE(SUM(CASE WHEN status = 'confirmed' THEN amount ELSE 0 END), 0) AS total_gift_amount
-       FROM gifts WHERE wedding_id = ?`,
-      [weddingId],
-    );
+    const giftsByCurrency = await confirmedGiftTotals(this.db, weddingId);
     const expenseByCategory = await this.db.query(
       `SELECT category, SUM(amount) AS total_amount, SUM(paid_amount) AS paid_amount
        FROM expenses WHERE wedding_id = ? GROUP BY category ORDER BY total_amount DESC`,
       [weddingId],
     );
     const giftsByMethod = await this.db.query(
-      `SELECT method, COUNT(*) AS count, SUM(amount) AS total_amount
-       FROM gifts WHERE wedding_id = ? AND status = 'confirmed' GROUP BY method`,
+      `SELECT method, currency, COUNT(*) AS count, SUM(amount) AS total_amount
+       FROM gifts WHERE wedding_id = ? AND status = 'confirmed' GROUP BY method, currency`,
       [weddingId],
     );
     const servicesByCategory = await this.db.query(
@@ -107,7 +103,8 @@ export class ReportsController {
 
     const budget = Number(wedding?.budget || 0);
     const totalExpenses = Number(expenseStats?.total_expenses || 0);
-    const totalGifts = Number(giftStats?.total_gift_amount || 0);
+    // Expenses are in the wedding currency, so only same-currency gifts can offset them.
+    const totalGifts = giftsByCurrency[wedding.currency === 'KHR' ? 'KHR' : 'USD'];
 
     return {
       wedding,
@@ -123,6 +120,7 @@ export class ReportsController {
         remainingBudget: budget - totalExpenses,
         overBudget: budget > 0 && totalExpenses > budget,
         totalGifts,
+        giftsByCurrency,
         netAfterGifts: totalGifts - totalExpenses,
       },
       breakdowns: {
