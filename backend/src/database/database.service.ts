@@ -1,9 +1,10 @@
-import { Injectable, OnModuleDestroy, Logger } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ADDED_TABLES } from './added-tables';
 import mysql, { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 
 @Injectable()
-export class DatabaseService implements OnModuleDestroy {
+export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(DatabaseService.name);
   private readonly pool: Pool;
 
@@ -19,6 +20,15 @@ export class DatabaseService implements OnModuleDestroy {
       dateStrings: true,
     });
     this.logger.log('MySQL connection pool initialized');
+  }
+
+  /** Lets databases created before these tables existed keep working without a manual import. */
+  async onModuleInit() {
+    try {
+      for (const sql of ADDED_TABLES) await this.pool.query(sql);
+    } catch (err) {
+      this.logger.error(`Could not create missing tables. Import database/schema.sql. ${(err as Error).message}`);
+    }
   }
 
   async query<T = RowDataPacket[]>(sql: string, params: unknown[] = []): Promise<T> {

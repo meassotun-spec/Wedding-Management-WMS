@@ -22,6 +22,7 @@ import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
@@ -67,6 +68,7 @@ function escapeTelegramHtml(value: string): string {
 }
 
 @ApiTags('Guests & QR Invitations')
+@ModuleAccess('guests')
 @Controller()
 export class GuestsController {
   constructor(

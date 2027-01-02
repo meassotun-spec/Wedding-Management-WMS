@@ -3,7 +3,10 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
+import { allows, ModuleKey } from '../common/permissions';
+import { PermissionsService } from '../common/services/permissions.service';
 import { confirmedGiftTotals } from '../common/gift-totals';
 
 /**
@@ -12,11 +15,13 @@ import { confirmedGiftTotals } from '../common/gift-totals';
  */
 @ApiTags('Mobile App (View Only)')
 @ApiBearerAuth()
+@ModuleAccess('mobile')
 @Controller('mobile')
 export class MobileController {
   constructor(
     private readonly db: DatabaseService,
     private readonly access: WeddingAccessService,
+    private readonly permissions: PermissionsService,
   ) {}
 
   @Get('weddings')
@@ -40,9 +45,17 @@ export class MobileController {
   async overview(@Param('weddingId', ParseIntPipe) weddingId: number, @CurrentUser() user: AuthUser) {
     await this.access.assertCanAccess(weddingId, user);
     const wedding = await this.db.queryOne<any>(
-      'SELECT id, title, bride_name, groom_name, event_date, event_time, venue_name, location, map_url, budget, currency FROM weddings WHERE id = ?',
+      'SELECT id, owner_id, title, bride_name, groom_name, event_date, event_time, venue_name, location, map_url, budget, currency FROM weddings WHERE id = ?',
       [weddingId],
     );
+    // Show only what this person could also open on the full pages. Hidden values are null.
+    const levels = await this.permissions.forRole(user.role);
+    const isOwner = user.role === 'admin' || wedding?.owner_id === user.id;
+    delete wedding?.owner_id;
+    const can = (module: ModuleKey) => allows(levels[module], 'view');
+    const showGuests = isOwner && can('guests');
+    const showBudget = isOwner && can('budget');
+    const showGifts = isOwner && can('gifts');
     const giftsByCurrency = await confirmedGiftTotals(this.db, weddingId);
     const counts = await this.db.queryOne<any>(
       `SELECT
@@ -53,11 +66,11 @@ export class MobileController {
         (SELECT COUNT(*) FROM stock_items WHERE wedding_id = ? AND status = 'shortage') AS stock_shortages`,
       [weddingId, weddingId, weddingId, weddingId, weddingId],
     );
-    const nextReminders = await this.db.query(
+    const nextReminders = !can('reminders') ? [] : await this.db.query(
       'SELECT id, title, event_date, event_time, status FROM reminders WHERE wedding_id = ? ORDER BY event_date ASC LIMIT 5',
       [weddingId],
     );
-    const recentGifts = await this.db.query(
+    const recentGifts = !showGifts ? [] : await this.db.query(
       'SELECT id, giver_name, amount, currency, method, created_at FROM gifts WHERE wedding_id = ? AND status = "confirmed" ORDER BY id DESC LIMIT 5',
       [weddingId],
     );
@@ -65,10 +78,14 @@ export class MobileController {
       readOnly: true,
       wedding,
       counts: {
-        ...counts,
+        guests: showGuests ? counts.guests : null,
+        rsvp_yes: showGuests ? counts.rsvp_yes : null,
+        checked_in: showGuests ? counts.checked_in : null,
+        expenses: showBudget ? counts.expenses : null,
+        stock_shortages: can('stock') ? counts.stock_shortages : null,
         // Wedding currency only, as a decimal string like `expenses`.
-        gifts: giftsByCurrency[wedding?.currency === 'KHR' ? 'KHR' : 'USD'].toFixed(2),
-        giftsByCurrency,
+        gifts: showGifts ? giftsByCurrency[wedding?.currency === 'KHR' ? 'KHR' : 'USD'].toFixed(2) : null,
+        giftsByCurrency: showGifts ? giftsByCurrency : null,
       },
       nextReminders,
       recentGifts,

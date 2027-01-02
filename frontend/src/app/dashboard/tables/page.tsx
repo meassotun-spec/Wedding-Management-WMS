@@ -13,7 +13,8 @@ import {
 const BLANK = { name: '', zone: 'Main Hall', mealType: 'Khmer Set', capacity: '10', status: 'available' };
 
 export default function TablesPage() {
-  const { activeWeddingId } = useAuth();
+  const { activeWeddingId, can } = useAuth();
+  const canEdit = can('tables', 'manage');
   const path = activeWeddingId ? `/weddings/${activeWeddingId}/tables` : null;
   const { data: tables, error: loadError, loading, reload } = useApi<any[]>(path);
   const { busy, error, message, run, clear } = useAction();
@@ -53,7 +54,7 @@ export default function TablesPage() {
     })) reload();
   };
 
-  const addButton = (
+  const addButton = canEdit && (
     <button type="button" className={btnPrimary} onClick={() => { clear(); setOpen(true); }}>
       <Plus className="h-4 w-4" /> Add table
     </button>
@@ -97,11 +98,13 @@ export default function TablesPage() {
                   <span className="font-medium tabular-nums">{t.seated_count} / {t.capacity}</span>
                 </div>
                 <div className="mt-2"><Meter value={pct} label={`${t.name} seats filled`} danger={pct > 100} /></div>
-                <div className="-mb-2 -mr-2 mt-3 flex justify-end">
-                  <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeTable(t)}>
-                    <Trash2 className="h-4 w-4" /> Remove
-                  </button>
-                </div>
+                {canEdit && (
+                  <div className="-mb-2 -mr-2 mt-3 flex justify-end">
+                    <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeTable(t)}>
+                      <Trash2 className="h-4 w-4" /> Remove
+                    </button>
+                  </div>
+                )}
               </Card>
             );
           })}

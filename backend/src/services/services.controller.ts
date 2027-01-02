@@ -17,6 +17,7 @@ import { IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validato
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 const SERVICE_CATEGORIES = [
@@ -89,6 +90,7 @@ function canVendorChangeStatus(current: string, next: string): boolean {
 
 @ApiTags('Services & Decoration')
 @ApiBearerAuth()
+@ModuleAccess('services')
 @Controller('weddings/:weddingId/services')
 export class ServicesController {
   constructor(

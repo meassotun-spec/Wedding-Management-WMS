@@ -7,13 +7,16 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { AuthUser } from '../types/auth.types';
+import { DatabaseService } from '../../database/database.service';
+import { passwordVersion, SessionPayload } from '../session';
+import { AuthUser, UserRole } from '../types/auth.types';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
     private readonly reflector: Reflector,
+    private readonly db: DatabaseService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -30,12 +33,23 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Please sign in to continue.');
     }
 
+    let session: SessionPayload;
     try {
-      const payload = await this.jwtService.verifyAsync<AuthUser>(token);
-      request.user = payload;
-      return true;
+      session = await this.jwtService.verifyAsync<SessionPayload>(token);
     } catch {
       throw new UnauthorizedException('Invalid or expired session token.');
     }
+
+    // Read the account on every request, so role changes, suspensions and
+    // password changes apply to people who are already signed in.
+    const row = await this.db.queryOne<{
+      id: number; email: string; full_name: string; role: UserRole; status: string; password_hash: string;
+    }>('SELECT id, email, full_name, role, status, password_hash FROM users WHERE id = ?', [session.id]);
+    if (!row || row.status !== 'active' || passwordVersion(row.password_hash) !== session.pv) {
+      throw new UnauthorizedException('Your session has ended. Please sign in again.');
+    }
+    const user: AuthUser = { id: row.id, email: row.email, fullName: row.full_name, role: row.role };
+    request.user = user;
+    return true;
   }
 }

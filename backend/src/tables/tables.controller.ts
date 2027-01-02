@@ -14,6 +14,7 @@ import { IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 class TableDto {
@@ -36,6 +37,7 @@ class UpdateTableDto {
 
 @ApiTags('Seating Tables')
 @ApiBearerAuth()
+@ModuleAccess('tables')
 @Controller('weddings/:weddingId/tables')
 export class TablesController {
   constructor(

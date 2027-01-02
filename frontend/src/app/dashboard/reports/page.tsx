@@ -30,7 +30,7 @@ function BarList({ rows, currency, empty }: { rows: Row[]; currency: string; emp
 }
 
 export default function ReportsPage() {
-  const { activeWeddingId, activeWedding } = useAuth();
+  const { activeWeddingId, activeWedding, can } = useAuth();
   const { data: summary, error: loadError, loading, reload } = useApi<any>(
     activeWeddingId ? `/weddings/${activeWeddingId}/reports/summary` : null,
   );
@@ -67,7 +67,7 @@ export default function ReportsPage() {
         description={activeWedding ? `Guests, spending and gifts for ${activeWedding.title}.` : undefined}
         actions={summary && (
           <>
-            <button type="button" onClick={() => void exportCsv()} disabled={busy} className={btnSecondary}><Download className="h-4 w-4" /> Export guests CSV</button>
+            {can('guests', 'view') && <button type="button" onClick={() => void exportCsv()} disabled={busy} className={btnSecondary}><Download className="h-4 w-4" /> Export guests CSV</button>}
             <button type="button" onClick={() => window.print()} className={btnPrimary}><Printer className="h-4 w-4" /> Print report</button>
           </>
         )}

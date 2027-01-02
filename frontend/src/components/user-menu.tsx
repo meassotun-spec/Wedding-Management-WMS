@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { LayoutDashboard, LogOut } from 'lucide-react';
+import { LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import type { AuthUser } from '@/components/auth-context';
 import { Avatar } from '@/components/ui';
 
@@ -54,6 +54,9 @@ export function UserMenu({ user, onSignOut }: { user: AuthUser; onSignOut: () =>
           <div className="py-1">
             <Link href="/dashboard" className={itemCls}>
               <LayoutDashboard className="h-4 w-4 text-muted" aria-hidden="true" /> Workspace
+            </Link>
+            <Link href="/dashboard/profile" className={itemCls}>
+              <UserRound className="h-4 w-4 text-muted" aria-hidden="true" /> My profile
             </Link>
             <button type="button" className={itemCls} onClick={() => { setOpen(false); onSignOut(); }}>
               <LogOut className="h-4 w-4 text-muted" aria-hidden="true" /> Sign out

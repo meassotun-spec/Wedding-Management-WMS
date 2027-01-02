@@ -11,11 +11,13 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 import { confirmedGiftTotals } from '../common/gift-totals';
 
 @ApiTags('Reports & Dashboard Analytics')
 @ApiBearerAuth()
+@ModuleAccess('reports')
 @Controller('weddings/:weddingId/reports')
 export class ReportsController {
   constructor(
@@ -132,6 +134,8 @@ export class ReportsController {
     };
   }
 
+  // Lists guests by name, so it follows the Guests permission.
+  @ModuleAccess('guests')
   @Get('guests.csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="guests-report.csv"')

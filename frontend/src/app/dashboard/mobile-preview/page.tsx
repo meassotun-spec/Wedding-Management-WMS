@@ -7,7 +7,7 @@ import { daysUntil, fmtCurrency, fmtDate, fmtGiftTotals } from '@/lib/api';
 import { Badge, EmptyWeddingState, LoadingState, Notice, PageHeader } from '@/components/ui';
 
 export default function MobilePreviewPage() {
-  const { activeWeddingId } = useAuth();
+  const { activeWeddingId, can } = useAuth();
   const { data: overview, error, loading, reload } = useApi<any>(
     activeWeddingId ? `/mobile/weddings/${activeWeddingId}/overview` : null,
   );
@@ -48,27 +48,31 @@ export default function MobilePreviewPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  ['Guests', c?.guests ?? 0],
-                  ['RSVP yes', c?.rsvp_yes ?? 0],
-                  ['Expenses', fmtCurrency(c?.expenses ?? 0, w?.currency)],
-                  ['Gifts', fmtGiftTotals(c?.giftsByCurrency, w?.currency)],
-                ].map(([k, v]) => (
+                  ['Guests', c?.guests],
+                  ['RSVP yes', c?.rsvp_yes],
+                  ['Expenses', c?.expenses == null ? null : fmtCurrency(c.expenses, w?.currency)],
+                  ['Gifts', c?.giftsByCurrency ? fmtGiftTotals(c.giftsByCurrency, w?.currency) : null],
+                ].filter(([, v]) => v != null).map(([k, v]) => (
                   <div key={String(k)} className="min-w-0 rounded-2xl bg-surface p-4 shadow-card">
                     <p className="text-[13px] text-muted">{k}</p>
                     <p className="text-lg font-semibold [overflow-wrap:anywhere]">{v}</p>
                   </div>
                 ))}
               </div>
-              <PhoneList
-                title="Upcoming reminders"
-                empty="No upcoming reminders."
-                rows={(overview.nextReminders ?? []).map((r: any) => ({ id: r.id, left: r.title, right: fmtDate(r.event_date) }))}
-              />
-              <PhoneList
-                title="Recent gifts"
-                empty="No gifts recorded yet."
-                rows={(overview.recentGifts ?? []).map((g: any) => ({ id: g.id, left: g.giver_name, right: fmtCurrency(g.amount, g.currency) }))}
-              />
+              {can('reminders', 'view') && (
+                <PhoneList
+                  title="Upcoming reminders"
+                  empty="No upcoming reminders."
+                  rows={(overview.nextReminders ?? []).map((r: any) => ({ id: r.id, left: r.title, right: fmtDate(r.event_date) }))}
+                />
+              )}
+              {c?.giftsByCurrency && (
+                <PhoneList
+                  title="Recent gifts"
+                  empty="No gifts recorded yet."
+                  rows={(overview.recentGifts ?? []).map((g: any) => ({ id: g.id, left: g.giver_name, right: fmtCurrency(g.amount, g.currency) }))}
+                />
+              )}
             </div>
           </div>
         </div>

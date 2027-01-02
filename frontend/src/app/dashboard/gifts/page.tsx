@@ -52,6 +52,7 @@ export default function GiftsPage() {
 
 // Mounted only for authorized users; changes of wedding or user reset all data.
 function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; defaultCurrency: 'USD' | 'KHR' }) {
+  const canEdit = useAuth().can('gifts', 'manage');
   const [giftsData, setGiftsData] = useState<any>(null);
   const [tgLogs, setTgLogs] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<any[]>([]);
@@ -246,7 +247,7 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
         eyebrow="Scope #8"
         title="Gifts, Payment QR & Telegram Alerts"
         description={`Confirmed total, including demo gifts: ${confirmedLabel}`}
-        actions={
+        actions={canEdit && (
           <button
             type="button"
             disabled={busy}
@@ -259,106 +260,108 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
           >
             <Send className="h-4 w-4" /> Test Telegram bot
           </button>
-        }
+        )}
       />
 
       {error && <Notice tone="danger">{error}</Notice>}
       {msg && <Notice tone="success">{msg}</Notice>}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card title="Record a gift" description="Guests from your list are suggested as you type." className="!overflow-visible lg:col-span-7">
-          <form onSubmit={saveGift}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="relative sm:col-span-2">
-                <Field label="Giver name *">
-                  <input
-                    className={inputCls}
-                    required
-                    autoComplete="off"
-                    value={form.giverName}
-                    onChange={(e) => {
-                      setSuggestions([]);
-                      setForm({ ...form, giverName: e.target.value, guestId: '' });
-                    }}
-                  />
+      {canEdit && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card title="Record a gift" description="Guests from your list are suggested as you type." className="!overflow-visible lg:col-span-7">
+            <form onSubmit={saveGift}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="relative sm:col-span-2">
+                  <Field label="Giver name *">
+                    <input
+                      className={inputCls}
+                      required
+                      autoComplete="off"
+                      value={form.giverName}
+                      onChange={(e) => {
+                        setSuggestions([]);
+                        setForm({ ...form, giverName: e.target.value, guestId: '' });
+                      }}
+                    />
+                  </Field>
+                  {suggestions.length > 0 && (
+                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-float">
+                      {suggestions.map((s) => (
+                        <button
+                          type="button"
+                          key={s.id}
+                          onClick={() => {
+                            setForm({ ...form, giverName: s.full_name, guestId: s.id });
+                            setSuggestions([]);
+                          }}
+                          className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-sm hover:bg-sunken"
+                        >
+                          <span className="font-medium">{s.full_name}</span>
+                          <span className="text-[13px] text-muted">{humanize(s.side)} · {s.phone || 'no phone'}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <Field label="Amount *">
+                  <input className={inputCls} type="number" min="0.01" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
                 </Field>
-                {suggestions.length > 0 && (
-                  <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-float">
-                    {suggestions.map((s) => (
-                      <button
-                        type="button"
-                        key={s.id}
-                        onClick={() => {
-                          setForm({ ...form, giverName: s.full_name, guestId: s.id });
-                          setSuggestions([]);
-                        }}
-                        className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-sm hover:bg-sunken"
-                      >
-                        <span className="font-medium">{s.full_name}</span>
-                        <span className="text-[13px] text-muted">{humanize(s.side)} · {s.phone || 'no phone'}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <Field label="Currency">
+                  <select className={inputCls} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
+                    <option value="USD">USD ($)</option>
+                    <option value="KHR">KHR (៛)</option>
+                  </select>
+                </Field>
+                <Field label="Method">
+                  <select className={inputCls} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
+                    <option value="khqr">KHQR</option>
+                    <option value="cash">Cash</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="card">Card</option>
+                  </select>
+                </Field>
+                <Field label="Note">
+                  <input className={inputCls} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+                </Field>
               </div>
-              <Field label="Amount *">
-                <input className={inputCls} type="number" min="0.01" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-              </Field>
-              <Field label="Currency">
-                <select className={inputCls} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-                  <option value="USD">USD ($)</option>
-                  <option value="KHR">KHR (៛)</option>
-                </select>
-              </Field>
-              <Field label="Method">
-                <select className={inputCls} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
-                  <option value="khqr">KHQR</option>
-                  <option value="cash">Cash</option>
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="card">Card</option>
-                </select>
-              </Field>
-              <Field label="Note">
-                <input className={inputCls} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-              </Field>
-            </div>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button disabled={busy} type="submit" className={btnPrimary}>Save gift &amp; notify Telegram</button>
-              <button type="button" className={btnSecondary} disabled={busy} onClick={generateQr}>
-                <QrCode className="h-4 w-4" /> Generate demo QR
-              </button>
-            </div>
-          </form>
-        </Card>
-
-        <section className="flex flex-col items-center justify-center rounded-2xl bg-brand-deep p-6 text-center text-white lg:col-span-5">
-          <h2 className="font-semibold">Demo KHQR payment</h2>
-          {!qrResult ? (
-            <>
-              <div className="my-5 flex h-36 w-36 items-center justify-center rounded-2xl border-2 border-dashed border-white/35">
-                <QrCode className="h-12 w-12 text-white/60" aria-hidden="true" />
-              </div>
-              <p className="max-w-xs text-sm text-white/80">
-                Enter an amount, then generate a QR to preview the payment. Demo only, with no live bank connection.
-              </p>
-            </>
-          ) : (
-            <>
-              <img src={qrResult.image} alt="Demo payment QR (not a bank payment)" className="mt-4 h-48 w-48 rounded-2xl bg-white p-2" />
-              <p className="mt-4 text-2xl font-semibold">{fmtCurrency(qrResult.amount, qrResult.currency)}</p>
-              <p className="break-all font-mono text-[13px] text-white/80">{qrResult.externalRef}</p>
-              <p className="mt-2 text-sm text-white/80">Simulation only. No money is transferred or bank-verified.</p>
-              {qrConfirmed ? (
-                <div className="mt-4"><Badge tone="success">Demo payment confirmed</Badge></div>
-              ) : qrResult.demoMode === true && (
-                <button type="button" disabled={busy} className={`${btnSecondary} mt-4 border-transparent`} onClick={confirmDemoPayment}>
-                  Confirm demo payment
+              <div className="mt-5 flex flex-wrap gap-2">
+                <button disabled={busy} type="submit" className={btnPrimary}>Save gift &amp; notify Telegram</button>
+                <button type="button" className={btnSecondary} disabled={busy} onClick={generateQr}>
+                  <QrCode className="h-4 w-4" /> Generate demo QR
                 </button>
-              )}
-            </>
-          )}
-        </section>
-      </div>
+              </div>
+            </form>
+          </Card>
+
+          <section className="flex flex-col items-center justify-center rounded-2xl bg-brand-deep p-6 text-center text-white lg:col-span-5">
+            <h2 className="font-semibold">Demo KHQR payment</h2>
+            {!qrResult ? (
+              <>
+                <div className="my-5 flex h-36 w-36 items-center justify-center rounded-2xl border-2 border-dashed border-white/35">
+                  <QrCode className="h-12 w-12 text-white/60" aria-hidden="true" />
+                </div>
+                <p className="max-w-xs text-sm text-white/80">
+                  Enter an amount, then generate a QR to preview the payment. Demo only, with no live bank connection.
+                </p>
+              </>
+            ) : (
+              <>
+                <img src={qrResult.image} alt="Demo payment QR (not a bank payment)" className="mt-4 h-48 w-48 rounded-2xl bg-white p-2" />
+                <p className="mt-4 text-2xl font-semibold">{fmtCurrency(qrResult.amount, qrResult.currency)}</p>
+                <p className="break-all font-mono text-[13px] text-white/80">{qrResult.externalRef}</p>
+                <p className="mt-2 text-sm text-white/80">Simulation only. No money is transferred or bank-verified.</p>
+                {qrConfirmed ? (
+                  <div className="mt-4"><Badge tone="success">Demo payment confirmed</Badge></div>
+                ) : qrResult.demoMode === true && (
+                  <button type="button" disabled={busy} className={`${btnSecondary} mt-4 border-transparent`} onClick={confirmDemoPayment}>
+                    Confirm demo payment
+                  </button>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-12">
         <Card flush title="Gift records" className="xl:col-span-8">
@@ -383,11 +386,13 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
                     <td data-label="Method">{humanize(g.method)}</td>
                     <td data-label="Telegram"><span><Badge tone={g.telegram_notified ? 'success' : 'neutral'}>{g.telegram_notified ? 'Sent' : 'Logged'}</Badge></span></td>
                     <td>
-                      <div className="flex sm:justify-end">
-                        <button type="button" aria-label={`Delete gift from ${g.giver_name}`} title="Delete" disabled={busy} className={btnDanger} onClick={() => void removeGift(g)}>
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
+                      {canEdit && (
+                        <div className="flex sm:justify-end">
+                          <button type="button" aria-label={`Delete gift from ${g.giver_name}`} title="Delete" disabled={busy} className={btnDanger} onClick={() => void removeGift(g)}>
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

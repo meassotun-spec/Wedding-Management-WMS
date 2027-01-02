@@ -21,7 +21,8 @@ function dateParts(value?: string | null) {
 }
 
 export default function RemindersPage() {
-  const { activeWeddingId } = useAuth();
+  const { activeWeddingId, can } = useAuth();
+  const canEdit = can('reminders', 'manage');
   const path = activeWeddingId ? `/weddings/${activeWeddingId}/reminders` : null;
   const { data: items, error: loadError, loading, reload } = useApi<any[]>(path);
   const { busy, error, message, run, clear } = useAction();
@@ -70,7 +71,7 @@ export default function RemindersPage() {
     })) reload();
   };
 
-  const addButton = (
+  const addButton = canEdit && (
     <button type="button" className={btnPrimary} onClick={() => { clear(); setOpen(true); }}>
       <Plus className="h-4 w-4" /> Add reminder
     </button>
@@ -82,12 +83,12 @@ export default function RemindersPage() {
         eyebrow="Scope #6"
         title="Schedule & Automatic Reminders"
         description="Due reminders are checked every day and sent by Telegram, three days ahead unless you choose otherwise."
-        actions={
+        actions={canEdit && (
           <>
             <button type="button" className={btnSecondary} disabled={busy} onClick={() => void runDueCheck()}><Bell className="h-4 w-4" /> Check due now</button>
             {addButton}
           </>
-        }
+        )}
       />
       {error && !open && <Notice tone="danger">{error}</Notice>}
       {loadError && <Notice tone="danger">Could not load reminders: {loadError} <button type="button" className="underline" onClick={reload}>Retry</button></Notice>}
@@ -117,10 +118,14 @@ export default function RemindersPage() {
                     </div>
                     <div className="flex items-center gap-1">
                       <Badge tone={r.status === 'sent' ? 'success' : 'warning'}>{humanize(r.status)}</Badge>
-                      <button type="button" className={`${btnGhost} ml-2`} disabled={busy} onClick={() => void sendNow(r)}><Send className="h-4 w-4" /> Send now</button>
-                      <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeReminder(r)} aria-label={`Delete ${r.title}`} title="Delete">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canEdit && (
+                        <>
+                          <button type="button" className={`${btnGhost} ml-2`} disabled={busy} onClick={() => void sendNow(r)}><Send className="h-4 w-4" /> Send now</button>
+                          <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeReminder(r)} aria-label={`Delete ${r.title}`} title="Delete">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </li>
                 );

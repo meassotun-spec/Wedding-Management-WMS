@@ -143,6 +143,7 @@ function ServicesWorkspace({
   weddingId, userId, mode, currency,
 }: { weddingId: string; userId: string; mode: Mode; currency: Currency }) {
   const isManager = mode === 'manager';
+  const canEdit = useAuth().can('services', 'manage');
   const [items, setItems] = useState<Service[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [form, setForm] = useState<ServiceForm>(EMPTY_FORM);
@@ -318,7 +319,7 @@ function ServicesWorkspace({
         description={loading || loadError
           ? (isManager ? 'Manage wedding services and vendor assignments.' : 'View your assigned services.')
           : `${isManager ? 'Total active service cost' : 'Your assigned active service cost'}: ${fmtCurrency(totalCost, currency)}`}
-        actions={isManager && !loadError && (
+        actions={isManager && canEdit && !loadError && (
           <button type="button" className={btnPrimary} onClick={() => { setError(''); setMessage(''); setFormOpen(true); }}>
             <Plus className="h-4 w-4" /> Add service
           </button>
@@ -333,7 +334,7 @@ function ServicesWorkspace({
           <button type="button" className="underline" disabled={busy} onClick={refresh}>Retry</button>
         </Notice>
       )}
-      {!isManager && (
+      {!isManager && canEdit && (
         <Notice tone="info">
           You can move your assigned services to Booked or Completed where allowed. The wedding owner manages everything else.
         </Notice>
@@ -347,7 +348,7 @@ function ServicesWorkspace({
             <EmptyState
               icon={Sparkles}
               title={isManager ? 'No services yet' : 'No services assigned to you yet'}
-              action={isManager && <button type="button" className={btnPrimary} onClick={() => setFormOpen(true)}><Plus className="h-4 w-4" /> Add service</button>}
+              action={isManager && canEdit && <button type="button" className={btnPrimary} onClick={() => setFormOpen(true)}><Plus className="h-4 w-4" /> Add service</button>}
             >
               {isManager ? 'Add the venue, catering, decor and everyone else you are booking.' : 'The wedding owner assigns services to you.'}
             </EmptyState>
@@ -356,7 +357,7 @@ function ServicesWorkspace({
               <thead>
                 <tr>
                   <th>Service</th><th>Vendor</th><th className="num">Qty × unit</th><th className="num">Total</th><th>Status</th>
-                  {isManager && <th><span className="sr-only">Actions</span></th>}
+                  {isManager && canEdit && <th><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -386,7 +387,7 @@ function ServicesWorkspace({
                       <td data-label="Total" className="num font-medium">{fmtCurrency(Number(item.total_cost), currency)}</td>
                       <td data-label="Status">
                         <span>
-                          {statuses.length > 1 ? (
+                          {canEdit && statuses.length > 1 ? (
                             <select
                               aria-label={`Status for ${item.name}`}
                               className="select-sm"
@@ -399,7 +400,7 @@ function ServicesWorkspace({
                           ) : <Badge tone={item.status === 'completed' ? 'success' : 'neutral'}>{label(item.status)}</Badge>}
                         </span>
                       </td>
-                      {isManager && (
+                      {isManager && canEdit && (
                         <td>
                           <div className="flex gap-1 sm:justify-end">
                             <button type="button" className={btnGhost} disabled={busy || loading} onClick={() => startEdit(item)} aria-label={`Edit ${item.name}`} title="Edit">

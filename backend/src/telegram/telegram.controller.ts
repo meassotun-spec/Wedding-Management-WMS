@@ -14,6 +14,7 @@ import { TelegramService } from './telegram.service';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 class TestTelegramDto {
@@ -35,6 +36,7 @@ function escapeTelegramHtml(value: string): string {
 
 @ApiTags('Telegram Notifications')
 @ApiBearerAuth()
+@ModuleAccess('gifts')
 @Controller('weddings/:weddingId/telegram')
 export class TelegramController {
   constructor(

@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsDateString, IsEmail, IsIn, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { WeddingsService } from './weddings.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 class WeddingDto {
@@ -54,6 +55,7 @@ class AddMemberDto {
 
 @ApiTags('Weddings')
 @ApiBearerAuth()
+@ModuleAccess('weddings')
 @Controller('weddings')
 export class WeddingsController {
   constructor(private readonly weddingsService: WeddingsService) {}

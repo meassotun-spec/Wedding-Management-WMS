@@ -23,6 +23,7 @@ import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { AuthUser } from '../common/types/auth.types';
 import { confirmedGiftTotals } from '../common/gift-totals';
@@ -71,6 +72,7 @@ function matchesWebhookSecret(expected: string, supplied?: string): boolean {
 }
 
 @ApiTags('Gifts, Payment QR & Telegram')
+@ModuleAccess('gifts')
 @Controller()
 export class GiftsController {
   constructor(

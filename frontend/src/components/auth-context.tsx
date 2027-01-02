@@ -2,12 +2,14 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import type { ModuleKey, Permissions } from '@/lib/permissions';
 
 export interface AuthUser {
   id: number;
   email: string;
   fullName: string;
   role: 'admin' | 'couple' | 'agency' | 'vendor' | 'guest';
+  permissions?: Permissions;
 }
 
 export interface Wedding {
@@ -37,6 +39,10 @@ interface AuthContextValue {
   activeWedding: Wedding | null;
   setActiveWeddingId: (id: number) => void;
   setSession: (token: string, user: AuthUser) => void;
+  /** Applies saved profile details, and a new token after a password change. */
+  updateUser: (changes: Partial<AuthUser>, token?: string) => void;
+  /** Whether the role allows this. Hides dead ends only: the API makes the real check. */
+  can: (module: ModuleKey, level: 'view' | 'manage') => boolean;
   logout: () => void;
   refreshWeddings: (selectId?: number) => Promise<void>;
 }
@@ -79,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           email: me.email,
           fullName: me.full_name,
           role: me.role,
+          permissions: me.permissions,
         });
         await refreshWeddings();
       })
@@ -96,6 +103,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // not flash "create a wedding first" straight after signing in.
     setLoading(true);
     void refreshWeddings().finally(() => setLoading(false));
+  };
+
+  const updateUser = useCallback((changes: Partial<AuthUser>, token?: string) => {
+    if (token) localStorage.setItem('wms_token', token);
+    setUser((prev) => prev && { ...prev, ...changes });
+  }, []);
+
+  const can = (module: ModuleKey, level: 'view' | 'manage') => {
+    const granted = user?.permissions?.[module];
+    return granted === 'manage' || granted === level;
   };
 
   const logout = () => {
@@ -125,6 +142,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         activeWedding,
         setActiveWeddingId,
         setSession,
+        updateUser,
+        can,
         logout,
         refreshWeddings,
       }}

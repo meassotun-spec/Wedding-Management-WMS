@@ -15,7 +15,8 @@ const BLANK_MOVE = { itemId: '', movementType: 'in', quantity: '1', note: '' };
 const ADDS_STOCK = ['in', 'returned'];
 
 export default function StockPage() {
-  const { activeWeddingId } = useAuth();
+  const { activeWeddingId, can } = useAuth();
+  const canEdit = can('stock', 'manage');
   const path = activeWeddingId ? `/weddings/${activeWeddingId}/stock` : null;
   const stock = useApi<any[]>(path);
   const ledger = useApi<any[]>(path && `${path}/movements`);
@@ -85,14 +86,14 @@ export default function StockPage() {
         eyebrow="Scope #5"
         title="Stock Preparation & Ledger"
         description="What you need, what you have, and every movement in between."
-        actions={
+        actions={canEdit && (
           <>
             <button type="button" className={btnSecondary} disabled={items.length === 0} onClick={() => openPanel('move')}>
               <ArrowUpDown className="h-4 w-4" /> Record movement
             </button>
             <button type="button" className={btnPrimary} onClick={() => openPanel('item')}><Plus className="h-4 w-4" /> Add item</button>
           </>
-        }
+        )}
       />
       {error && !panel && <Notice tone="danger">{error}</Notice>}
       {(stock.error || ledger.error) && (
@@ -104,9 +105,9 @@ export default function StockPage() {
         <div className="grid items-start gap-6 xl:grid-cols-12">
           <Card flush title="Items" className="xl:col-span-8">
             {items.length === 0 ? (
-              <EmptyState icon={Package} title="No stock items yet" action={
+              <EmptyState icon={Package} title="No stock items yet" action={canEdit && (
                 <button type="button" className={btnPrimary} onClick={() => openPanel('item')}><Plus className="h-4 w-4" /> Add item</button>
-              }>List the drinks, favours and supplies you need to have ready.</EmptyState>
+              )}>List the drinks, favours and supplies you need to have ready.</EmptyState>
             ) : (
               <table className="data-table">
                 <thead><tr><th>Item</th><th className="num">Required</th><th className="num">Available</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -121,11 +122,13 @@ export default function StockPage() {
                       <td data-label="Available" className="num font-medium">{i.available_qty}</td>
                       <td data-label="Status"><span><Badge tone={i.status === 'ready' ? 'success' : i.status === 'shortage' ? 'danger' : 'warning'}>{humanize(i.status)}</Badge></span></td>
                       <td>
-                        <div className="flex sm:justify-end">
-                          <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeItem(i)} aria-label={`Delete ${i.name}`} title="Delete">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
+                        {canEdit && (
+                          <div className="flex sm:justify-end">
+                            <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeItem(i)} aria-label={`Delete ${i.name}`} title="Delete">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}

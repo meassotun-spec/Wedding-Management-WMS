@@ -11,7 +11,8 @@ import {
 } from '@/components/ui';
 
 export default function GalleryPage() {
-  const { activeWeddingId } = useAuth();
+  const { activeWeddingId, can } = useAuth();
+  const canEdit = can('gallery', 'manage');
   const path = activeWeddingId ? `/weddings/${activeWeddingId}/gallery` : null;
   const { data: photos, error: loadError, loading, reload } = useApi<any[]>(path);
   const { busy, error, message, run, clear } = useAction();
@@ -66,7 +67,7 @@ export default function GalleryPage() {
     })) reload();
   };
 
-  const addButton = (
+  const addButton = canEdit && (
     <button type="button" className={btnPrimary} onClick={() => { clear(); setOpen(true); }}>
       <Plus className="h-4 w-4" /> Add photo
     </button>
@@ -92,16 +93,18 @@ export default function GalleryPage() {
                   <p className="truncate text-sm font-medium">{p.title}</p>
                   <p className="text-[13px] text-white/85">{p.source_type === 'upload' ? 'Uploaded' : 'Linked'}</p>
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={`Delete ${p.title}`}
-                  title="Delete"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-black/45 hover:bg-danger"
-                  onClick={() => void removePhoto(p)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={`Delete ${p.title}`}
+                    title="Delete"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-black/45 hover:bg-danger"
+                    onClick={() => void removePhoto(p)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </li>
           ))}

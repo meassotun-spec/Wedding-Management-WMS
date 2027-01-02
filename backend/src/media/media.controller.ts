@@ -20,6 +20,7 @@ import { IsBoolean, IsOptional, IsString } from 'class-validator';
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 class AddGalleryUrlDto {
@@ -34,6 +35,7 @@ if (!existsSync(uploadDir)) mkdirSync(uploadDir, { recursive: true });
 
 @ApiTags('Pre-Wedding Photos & Media')
 @ApiBearerAuth()
+@ModuleAccess('gallery')
 @Controller('weddings/:weddingId/gallery')
 export class MediaController {
   constructor(

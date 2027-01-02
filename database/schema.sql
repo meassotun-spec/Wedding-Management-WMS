@@ -296,3 +296,21 @@ CREATE TABLE IF NOT EXISTS system_settings (
   setting_value TEXT NULL,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+
+-- 19. Role Permissions: only changes from the defaults in backend/src/common/permissions.ts
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role ENUM('couple', 'agency', 'vendor', 'guest') NOT NULL,
+  module VARCHAR(40) NOT NULL,
+  level ENUM('none', 'view', 'manage') NOT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (role, module)
+) ENGINE=InnoDB;
+
+-- 20. Password Resets: one per user. No token_hash means an admin still has to send a link.
+CREATE TABLE IF NOT EXISTS password_resets (
+  user_id INT UNSIGNED PRIMARY KEY,
+  token_hash CHAR(64) NULL UNIQUE,
+  expires_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_password_resets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

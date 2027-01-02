@@ -15,6 +15,7 @@ import { IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validato
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 class StockItemDto {
@@ -48,6 +49,7 @@ function computeStatus(required: number, available: number): string {
 
 @ApiTags('Stock Preparation & Ledger')
 @ApiBearerAuth()
+@ModuleAccess('stock')
 @Controller('weddings/:weddingId/stock')
 export class InventoryController {
   constructor(

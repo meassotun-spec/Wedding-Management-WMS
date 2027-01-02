@@ -1,0 +1,41 @@
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import { Logo, Rings } from '@/components/ui';
+
+/** Two-column frame shared by the sign-in and password pages. */
+export function AuthShell({
+  title,
+  description,
+  back = { href: '/', label: 'Back to website' },
+  children,
+}: {
+  title: string;
+  description: string;
+  back?: { href: string; label: string };
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid min-h-screen bg-surface lg:grid-cols-2">
+      <div className="relative isolate hidden flex-col justify-between overflow-hidden bg-brand-deep p-12 text-white lg:flex">
+        <Rings className="absolute -bottom-16 -right-40 -z-10 w-[110%] max-w-none" />
+        <Link href="/" aria-label="Ever After home"><Logo inverted /></Link>
+        <div className="mb-auto mt-20">
+          <p className="max-w-lg text-5xl font-semibold leading-[1.08] tracking-tight">Plan every detail with calm precision.</p>
+          <p className="mt-5 max-w-md text-white/85">One workspace for couples, agencies and vendors, from the first invitation to the last gift.</p>
+        </div>
+      </div>
+
+      <div className="flex flex-col p-4 sm:p-8">
+        <Link href={back.href} className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-medium text-muted hover:text-ink">
+          <ArrowLeft className="h-4 w-4" /> {back.label}
+        </Link>
+        <div className="m-auto w-full max-w-md py-8">
+          <div className="mb-8 lg:hidden"><Logo /></div>
+          <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+          <p className="mt-2 text-muted">{description}</p>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}

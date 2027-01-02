@@ -16,6 +16,7 @@ import { WeddingAccessService } from '../common/services/access.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { RemindersService } from './reminders.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 class ReminderDto {
@@ -30,6 +31,7 @@ class ReminderDto {
 
 @ApiTags('Reminders & Schedule')
 @ApiBearerAuth()
+@ModuleAccess('reminders')
 @Controller('weddings/:weddingId/reminders')
 export class RemindersController {
   constructor(

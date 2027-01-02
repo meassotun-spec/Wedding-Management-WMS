@@ -64,6 +64,9 @@ export default function GuestsPage() {
 }
 
 function GuestsWorkspace({ weddingId }: { weddingId: string }) {
+  const { can } = useAuth();
+  const canEdit = can('guests', 'manage');
+  const canSeeTables = can('tables', 'view');
   const [guests, setGuests] = useState<Guest[]>([]);
   const [tables, setTables] = useState<WeddingTable[]>([]);
   const [q, setQ] = useState('');
@@ -113,8 +116,12 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    setTablesLoading(true);
     setTablesError('');
+    if (!canSeeTables) {
+      setTablesLoading(false);
+      return;
+    }
+    setTablesLoading(true);
 
     apiFetch<WeddingTable[]>(`/weddings/${weddingId}/tables`)
       .then((items) => {
@@ -131,7 +138,7 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
       });
 
     return () => { cancelled = true; };
-  }, [weddingId, revision]);
+  }, [weddingId, revision, canSeeTables]);
 
   const runAction = async (action: () => Promise<void>) => {
     if (actionLock.current) return;
@@ -276,11 +283,11 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
         eyebrow="Scope #1"
         title="Guests, QR Invitations & RSVP"
         description="Every guest gets a personal QR invitation with an RSVP page. Check them in here on the day."
-        actions={
+        actions={canEdit && (
           <button type="button" className={btnPrimary} onClick={() => { setError(''); setMsg(''); setFormOpen(true); }}>
             <Plus className="h-4 w-4" /> Add guest
           </button>
-        }
+        )}
       />
 
       {error && !formOpen && !qrModal && <Notice tone="danger">{error}</Notice>}
@@ -291,19 +298,21 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
       )}
       {msg && !qrModal && <Notice tone="success">{msg}</Notice>}
 
-      <form onSubmit={checkIn} className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-2xl bg-brand-deep p-5 text-white">
-        <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
-          <ScanLine className="h-6 w-6 shrink-0" aria-hidden="true" />
-          <div>
-            <h2 className="font-semibold">Quick check-in</h2>
-            <p className="text-sm text-white/80">Scan or paste an invitation link or token.</p>
+      {canEdit && (
+        <form onSubmit={checkIn} className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-2xl bg-brand-deep p-5 text-white">
+          <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+            <ScanLine className="h-6 w-6 shrink-0" aria-hidden="true" />
+            <div>
+              <h2 className="font-semibold">Quick check-in</h2>
+              <p className="text-sm text-white/80">Scan or paste an invitation link or token.</p>
+            </div>
           </div>
-        </div>
-        <div className="flex flex-1 basis-72 gap-2">
-          <input aria-label="Invitation token or link" className={inputCls} disabled={busy} required placeholder="Invitation token or link" value={scanToken} onChange={(e) => setScanToken(e.target.value)} />
-          <button type="submit" disabled={busy} className={`${btnSecondary} shrink-0 border-transparent`}>Check in</button>
-        </div>
-      </form>
+          <div className="flex flex-1 basis-72 gap-2">
+            <input aria-label="Invitation token or link" className={inputCls} disabled={busy} required placeholder="Invitation token or link" value={scanToken} onChange={(e) => setScanToken(e.target.value)} />
+            <button type="submit" disabled={busy} className={`${btnSecondary} shrink-0 border-transparent`}>Check in</button>
+          </div>
+        </form>
+      )}
 
       <Card flush>
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
@@ -336,9 +345,9 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
               <button type="button" className={btnSecondary} onClick={() => { setQ(''); setRsvpFilter(''); }}>Clear filters</button>
             }>Try another name, phone number or reply status.</EmptyState>
           ) : (
-            <EmptyState icon={Users} title="No guests yet" action={
+            <EmptyState icon={Users} title="No guests yet" action={canEdit && (
               <button type="button" className={btnPrimary} onClick={() => setFormOpen(true)}><Plus className="h-4 w-4" /> Add guest</button>
-            }>Add your first guest to create their QR invitation.</EmptyState>
+            )}>Add your first guest to create their QR invitation.</EmptyState>
           )
         ) : (
           <table className="data-table">
@@ -366,7 +375,7 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
                     <span>
                       {Boolean(Number(g.checked_in)) ? (
                         <span className="inline-flex items-center gap-1.5 font-medium text-success"><CheckCircle2 className="h-4 w-4" /> Arrived</span>
-                      ) : (
+                      ) : !canEdit ? 'Not yet' : (
                         <button type="button" className={btnSmallOutline} disabled={busy} onClick={() => markIn(g)}>Check in</button>
                       )}
                     </span>
@@ -376,12 +385,16 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
                       <button type="button" className={btnGhost} disabled={busy} onClick={() => showQr(g)} aria-label={`Show QR invitation for ${g.full_name}`}>
                         <QrCode className="h-4 w-4" /> QR
                       </button>
-                      <button type="button" className={btnGhost} disabled={busy} onClick={() => startEdit(g)} aria-label={`Edit ${g.full_name}`} title="Edit">
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button type="button" className={btnDanger} disabled={busy} onClick={() => removeGuest(g)} aria-label={`Delete ${g.full_name}`} title="Delete">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canEdit && (
+                        <>
+                          <button type="button" className={btnGhost} disabled={busy} onClick={() => startEdit(g)} aria-label={`Edit ${g.full_name}`} title="Edit">
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button type="button" className={btnDanger} disabled={busy} onClick={() => removeGuest(g)} aria-label={`Delete ${g.full_name}`} title="Delete">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -415,12 +428,14 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
               <option value="groom">Groom&apos;s side</option>
             </select>
           </Field>
-          <Field label="Table" hint={!tablesLoading && !tablesError && tables.length === 0 ? 'No tables yet. You can assign one later.' : undefined}>
-            <select className={inputCls} disabled={tablesLoading || busy || Boolean(tablesError)} value={form.tableId} onChange={(e) => setForm({ ...form, tableId: e.target.value })}>
-              <option value="">Not assigned</option>
-              {tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </Field>
+          {canSeeTables && (
+            <Field label="Table" hint={!tablesLoading && !tablesError && tables.length === 0 ? 'No tables yet. You can assign one later.' : undefined}>
+              <select className={inputCls} disabled={tablesLoading || busy || Boolean(tablesError)} value={form.tableId} onChange={(e) => setForm({ ...form, tableId: e.target.value })}>
+                <option value="">Not assigned</option>
+                {tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </Field>
+          )}
           <div className="mt-2 flex gap-2 sm:col-span-2">
             <button type="submit" disabled={busy || tablesLoading || Boolean(tablesError)} className={btnPrimary}>
               {busy ? 'Saving...' : editingId !== null ? 'Save changes' : 'Add guest'}

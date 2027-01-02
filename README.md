@@ -7,7 +7,7 @@ Complete full-stack Wedding Management System covering Scope 1–15, migrated fr
 ```text
 WeddingManagement/
 ├── database/
-│   ├── schema.sql      # Normalized MySQL schema (18 tables)
+│   ├── schema.sql      # Normalized MySQL schema (20 tables)
 │   └── seed.sql        # Demo accounts, packages, CMS blocks & settings
 ├── backend/            # NestJS 11 REST API (port 4000) + Swagger (/api/docs)
 └── frontend/           # Next.js 15 App Router web app (port 3000)
@@ -25,7 +25,7 @@ WeddingManagement/
    ```powershell
    cd WeddingManagement\backend
    Copy-Item .env.example .env
-   # Edit DB_*, JWT_SECRET, and optional TELEGRAM_BOT_TOKEN in .env
+   # Edit DB_*, JWT_SECRET, and optional TELEGRAM_BOT_TOKEN and SMTP_* in .env
    npm install
    npm run start:dev
    ```
@@ -71,7 +71,7 @@ The admin password must be changed before deployment.
 10. **Sales Website** — Public Next.js landing page loading packages & CMS content from `/api/public/*` with booking inquiry form.
 11. **Admin & CMS** — Admin tabs for packages, sales orders, and editable landing page hero copy.
 12. **Target Customers (Couple, Agency, Vendor)** — `wedding_members` table for multi-role assignment per wedding.
-13. **User Management** — Admin user listing, role assignment, active/suspended toggle, bcrypt hashing (`bcryptjs`).
+13. **User Management** — Admin user listing, role assignment, active/suspended toggle, bcrypt hashing (`bcryptjs`), and a role × module permission grid (no access / view / edit) enforced by the API. Profile page, password change, and password reset by email (`SMTP_*`) or by a link an admin sends.
 14. **Reports & Dashboard** — SQL aggregations, breakdowns by category/method, printable report, and CSV guest export.
 15. **Mobile App (View Only)** — Strictly read-only `GET /api/mobile/**` API + in-app mobile preview page (`/dashboard/mobile-preview`).
 

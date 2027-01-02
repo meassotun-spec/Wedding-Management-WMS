@@ -15,6 +15,7 @@ import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from '
 import { DatabaseService } from '../database/database.service';
 import { WeddingAccessService } from '../common/services/access.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ModuleAccess } from '../common/decorators/module-access.decorator';
 import { AuthUser } from '../common/types/auth.types';
 
 class ExpenseDto {
@@ -48,6 +49,7 @@ function inferStatus(amount: number, paid: number, explicit?: string): string {
 
 @ApiTags('Budget & Expenses')
 @ApiBearerAuth()
+@ModuleAccess('budget')
 @Controller('weddings/:weddingId/expenses')
 export class BudgetController {
   constructor(

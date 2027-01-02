@@ -24,8 +24,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { Avatar, Badge, ConfirmProvider, Logo, btnGhost } from '@/components/ui';
+import { AccessDenied, Avatar, Badge, ConfirmProvider, Logo, Notice, btnGhost } from '@/components/ui';
 import { daysUntil, fmtDate } from '@/lib/api';
+import type { ModuleKey } from '@/lib/permissions';
 
 type NavItem = {
   href: string;
@@ -33,6 +34,8 @@ type NavItem = {
   icon: LucideIcon;
   /** Who can open the page. The API enforces this too; here it only avoids dead ends. */
   access?: 'owner' | 'owner-or-vendor' | 'admin';
+  /** The permission an admin can switch off per role. */
+  module?: ModuleKey;
 };
 
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -41,36 +44,36 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
       { href: '/dashboard/weddings', label: 'Weddings & Location', icon: Heart },
-      { href: '/dashboard/reminders', label: 'Reminders', icon: Bell },
+      { href: '/dashboard/reminders', label: 'Reminders', icon: Bell, module: 'reminders' },
     ],
   },
   {
     title: 'Guests',
     items: [
-      { href: '/dashboard/guests', label: 'Guests & QR RSVP', icon: Users, access: 'owner' },
-      { href: '/dashboard/tables', label: 'Tables & Seating', icon: Armchair },
-      { href: '/dashboard/gallery', label: 'Pre-Wedding Photos', icon: ImageIcon },
+      { href: '/dashboard/guests', label: 'Guests & QR RSVP', icon: Users, access: 'owner', module: 'guests' },
+      { href: '/dashboard/tables', label: 'Tables & Seating', icon: Armchair, module: 'tables' },
+      { href: '/dashboard/gallery', label: 'Pre-Wedding Photos', icon: ImageIcon, module: 'gallery' },
     ],
   },
   {
     title: 'Suppliers',
     items: [
-      { href: '/dashboard/services', label: 'Services & Decor', icon: Sparkles, access: 'owner-or-vendor' },
-      { href: '/dashboard/stock', label: 'Stock Ledger', icon: Package },
+      { href: '/dashboard/services', label: 'Services & Decor', icon: Sparkles, access: 'owner-or-vendor', module: 'services' },
+      { href: '/dashboard/stock', label: 'Stock Ledger', icon: Package, module: 'stock' },
     ],
   },
   {
     title: 'Money',
     items: [
-      { href: '/dashboard/budget', label: 'Budget & Expenses', icon: Wallet, access: 'owner' },
-      { href: '/dashboard/gifts', label: 'Gifts, QR & Telegram', icon: Gift, access: 'owner' },
-      { href: '/dashboard/reports', label: 'Reports & Export', icon: BarChart3, access: 'owner' },
+      { href: '/dashboard/budget', label: 'Budget & Expenses', icon: Wallet, access: 'owner', module: 'budget' },
+      { href: '/dashboard/gifts', label: 'Gifts, QR & Telegram', icon: Gift, access: 'owner', module: 'gifts' },
+      { href: '/dashboard/reports', label: 'Reports & Export', icon: BarChart3, access: 'owner', module: 'reports' },
     ],
   },
   {
     title: 'System',
     items: [
-      { href: '/dashboard/mobile-preview', label: 'Mobile (View Only)', icon: Smartphone },
+      { href: '/dashboard/mobile-preview', label: 'Mobile (View Only)', icon: Smartphone, module: 'mobile' },
       { href: '/dashboard/admin', label: 'Admin & CMS', icon: Shield, access: 'admin' },
     ],
   },
@@ -79,7 +82,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, weddings, activeWeddingId, activeWedding, setActiveWeddingId, logout } = useAuth();
+  const { user, loading, weddings, activeWeddingId, activeWedding, setActiveWeddingId, logout, can } = useAuth();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -104,7 +107,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  const canSee = (access: NavItem['access']) => {
+  const canSee = ({ access, module }: NavItem) => {
+    if (module && !can(module, 'view')) return false;
     if (!access || user.role === 'admin') return true;
     if (access === 'admin') return false;
     // No wedding yet: owners still see the full menu, vendors only their part.
@@ -112,6 +116,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       (!activeWedding || activeWedding.access_role === 'owner');
     return isOwner || (access === 'owner-or-vendor' && user.role === 'vendor');
   };
+
+  const currentModule = NAV_GROUPS.flatMap((g) => g.items).find((item) => item.href === pathname)?.module;
+  const blocked = currentModule !== undefined && !can(currentModule, 'view');
+  // Reports and the mobile preview have nothing to edit, so they need no notice.
+  const viewOnly = currentModule !== undefined && !blocked && !can(currentModule, 'manage') &&
+    !['reports', 'mobile'].includes(currentModule);
 
   const days = daysUntil(activeWedding?.event_date);
 
@@ -126,7 +136,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       <nav aria-label="Workspace" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
         {NAV_GROUPS.map((group) => {
-          const items = group.items.filter((item) => canSee(item.access));
+          const items = group.items.filter((item) => canSee(item));
           if (items.length === 0) return null;
           return (
             <div key={group.title}>
@@ -157,12 +167,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </nav>
 
       <div className="flex items-center gap-3 border-t border-line p-4">
-        <Avatar name={user.fullName} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{user.fullName}</p>
-          <p className="truncate text-[13px] text-muted" title={user.email}>{user.email}</p>
-          <p className="text-[13px] capitalize text-muted">{user.role}</p>
-        </div>
+        <Link
+          href="/dashboard/profile"
+          title="My profile"
+          aria-label={`My profile: ${user.fullName}`}
+          aria-current={pathname === '/dashboard/profile' ? 'page' : undefined}
+          onClick={() => setOpen(false)}
+          className="-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-2 hover:bg-sunken"
+        >
+          <Avatar name={user.fullName} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{user.fullName}</span>
+            <span className="block truncate text-[13px] text-muted">{user.email}</span>
+            <span className="block text-[13px] capitalize text-muted">{user.role}</span>
+          </span>
+        </Link>
         <button
           type="button"
           aria-label="Sign out"
@@ -220,7 +239,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </Link>
           </header>
 
-          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:p-8">{children}</main>
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:p-8">
+            {viewOnly && <Notice tone="info">Your role can view this page but not change it.</Notice>}
+            {blocked ? <AccessDenied>Your role does not have access to this page.</AccessDenied> : children}
+          </main>
         </div>
       </div>
     </ConfirmProvider>

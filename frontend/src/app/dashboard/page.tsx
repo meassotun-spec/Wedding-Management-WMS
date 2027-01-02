@@ -162,6 +162,8 @@ function serviceStats(items: AssignedService[]) {
 }
 
 function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { userId: AccountId }) {
+  const { can } = useAuth();
+  const canSeeServices = can('services', 'view');
   const [services, setServices] = useState<AssignedService[] | null>(null);
   const [error, setError] = useState('');
 
@@ -169,6 +171,7 @@ function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { user
     let cancelled = false;
     setServices(null);
     setError('');
+    if (!canSeeServices) return;
 
     // Never request reports/summary from the vendor dashboard.
     // The backend Services endpoint already enforces vendor assignment.
@@ -187,7 +190,7 @@ function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { user
       });
 
     return () => { cancelled = true; };
-  }, [weddingId, userId]);
+  }, [weddingId, userId, canSeeServices]);
 
   const stats = serviceStats(services ?? []);
 
@@ -196,7 +199,9 @@ function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { user
       <PageHeader title={wedding.title} description="Your assigned services for this wedding, and how far along they are." />
       <WeddingCountdown wedding={wedding} />
 
-      {error ? (
+      {!canSeeServices ? (
+        <Notice tone="info">An admin has turned off services for your role. Use the menu to open the pages you can access.</Notice>
+      ) : error ? (
         <Notice tone="danger">{error}</Notice>
       ) : services === null ? (
         <LoadingState label="Loading dashboard..." />
@@ -214,7 +219,7 @@ function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { user
             title="My assigned services"
             actions={
               <Link href="/dashboard/services" className={btnSecondary}>
-                Update status <ArrowRight className="h-4 w-4" />
+                {can('services', 'manage') ? 'Update status' : 'View services'} <ArrowRight className="h-4 w-4" />
               </Link>
             }
           >
@@ -250,6 +255,8 @@ function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { user
 }
 
 function ManagerDashboard({ wedding, weddingId }: DashboardProps) {
+  const { can } = useAuth();
+  const canSeeTotals = can('reports', 'view');
   const [summary, setSummary] = useState<any>(null);
   const [error, setError] = useState('');
 
@@ -257,6 +264,7 @@ function ManagerDashboard({ wedding, weddingId }: DashboardProps) {
     let cancelled = false;
     setSummary(null);
     setError('');
+    if (!canSeeTotals) return;
 
     apiFetch(`/weddings/${weddingId}/reports/summary`)
       .then((data) => {
@@ -270,7 +278,7 @@ function ManagerDashboard({ wedding, weddingId }: DashboardProps) {
       });
 
     return () => { cancelled = true; };
-  }, [weddingId]);
+  }, [weddingId, canSeeTotals]);
 
   const budget = summary?.budget;
   const planned = Number(budget?.plannedBudget ?? 0);
@@ -284,11 +292,13 @@ function ManagerDashboard({ wedding, weddingId }: DashboardProps) {
       <PageHeader
         title={wedding.title}
         description="Guests, money and deadlines for this wedding at a glance."
-        actions={<Link href="/dashboard/guests" className={btnPrimary}><Users className="h-4 w-4" /> Manage guests</Link>}
+        actions={can('guests', 'view') && <Link href="/dashboard/guests" className={btnPrimary}><Users className="h-4 w-4" /> Manage guests</Link>}
       />
       <WeddingCountdown wedding={wedding} />
 
-      {error ? (
+      {!canSeeTotals ? (
+        <Notice tone="info">An admin has turned off overview totals for your role. Use the menu to open the pages you can access.</Notice>
+      ) : error ? (
         <Notice tone="danger">{error}</Notice>
       ) : summary === null ? (
         <LoadingState label="Loading dashboard..." />

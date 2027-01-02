@@ -54,6 +54,7 @@ export default function BudgetPage() {
 // Only mounted for an authorized role and wedding. Changing the account or
 // wedding remounts this component, preventing the previous data from flashing.
 function BudgetWorkspace({ weddingId }: { weddingId: string }) {
+  const canEdit = useAuth().can('budget', 'manage');
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState({ ...BLANK_FORM });
   const [loading, setLoading] = useState(true);
@@ -135,7 +136,7 @@ function BudgetWorkspace({ weddingId }: { weddingId: string }) {
   };
 
   const closeForm = () => { setFormOpen(false); setActionError(''); };
-  const addButton = (
+  const addButton = canEdit && (
     <button type="button" className={btnPrimary} onClick={() => { setActionError(''); setFormOpen(true); }}>
       <Plus className="h-4 w-4" /> Add expense
     </button>
@@ -209,11 +210,13 @@ function BudgetWorkspace({ weddingId }: { weddingId: string }) {
                   <td data-label="Due" className="sm:whitespace-nowrap">{fmtDate(item.due_date)}</td>
                   <td data-label="Status"><span><Badge tone={item.status === 'paid' ? 'success' : item.status === 'overdue' ? 'danger' : 'warning'}>{humanize(item.status)}</Badge></span></td>
                   <td>
-                    <div className="flex sm:justify-end">
-                      <button type="button" aria-label={`Delete expense ${item.title}`} title="Delete" disabled={busy} className={btnDanger} onClick={() => void removeExpense(item)}>
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    {canEdit && (
+                      <div className="flex sm:justify-end">
+                        <button type="button" aria-label={`Delete expense ${item.title}`} title="Delete" disabled={busy} className={btnDanger} onClick={() => void removeExpense(item)}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -1,17 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Inbox, Trash2 } from 'lucide-react';
+import { Copy, Inbox, KeyRound, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
 import { useAction } from '@/components/use-api';
 import { apiFetch, errorMessage, fmtCurrency, humanize } from '@/lib/api';
 import {
-  AccessDenied, Badge, Card, EmptyState, Field, LoadingState, Notice, PageHeader,
-  btnDanger, btnPrimary, inputCls, useConfirm,
+  AccessDenied, Badge, Card, EmptyState, Field, LoadingState, Modal, Notice, PageHeader,
+  btnDanger, btnGhost, btnPrimary, btnSecondary, inputCls, useConfirm,
 } from '@/components/ui';
+import { PermissionsTab } from './permissions-tab';
 
 const TABS = [
   ['users', 'Users'],
+  ['permissions', 'Role permissions'],
   ['orders', 'Orders'],
   ['packages', 'Packages'],
   ['cms', 'Website copy'],
@@ -24,6 +26,8 @@ export default function AdminCmsPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [packages, setPackages] = useState<any[]>([]);
   const [heroForm, setHeroForm] = useState({ title: '', subtitle: '', body: '' });
+  const [resetLink, setResetLink] = useState<{ name: string; url: string; validHours: number } | null>(null);
+  const [copied, setCopied] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
   const { busy, error, message, run, clear } = useAction();
@@ -65,6 +69,22 @@ export default function AdminCmsPage() {
     reload();
   };
 
+  const createResetLink = (u: any) => run(async () => {
+    const link = await apiFetch<{ url: string; validHours: number }>(`/users/${u.id}/reset-link`, { method: 'POST' });
+    setCopied('');
+    setResetLink({ name: u.full_name, ...link });
+    reload();
+  });
+
+  const copyResetLink = async () => {
+    try {
+      await navigator.clipboard.writeText(resetLink!.url);
+      setCopied('Link copied.');
+    } catch {
+      setCopied('Could not copy. Select the link above and copy it.');
+    }
+  };
+
   const remove = async (path: string, title: string, body: string, confirmLabel: string) => {
     if (!(await confirm({ title, body, confirmLabel }))) return;
     if (await run(async () => {
@@ -78,7 +98,7 @@ export default function AdminCmsPage() {
       <PageHeader
         eyebrow="Scope #11 & #13"
         title="Admin, Users & CMS"
-        description="Accounts and roles, booking inquiries, packages and the sales website headline."
+        description="Accounts, role permissions, booking inquiries, packages and the sales website headline."
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {loadError && <Notice tone="danger">Could not load admin data: {loadError} <button type="button" className="underline" onClick={reload}>Retry</button></Notice>}
@@ -112,10 +132,11 @@ export default function AdminCmsPage() {
                       <td>
                         <p className="font-medium">{u.full_name}{u.id === user.id && <span className="font-normal text-muted"> (you)</span>}</p>
                         <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{u.email}</p>
+                        {Boolean(u.reset_requested) && <span className="mt-1 inline-block"><Badge tone="warning">Needs a reset link</Badge></span>}
                       </td>
                       <td data-label="Role">
                         <span>
-                          <select aria-label={`Role for ${u.full_name}`} className="select-sm" disabled={busy} value={u.role}
+                          <select aria-label={`Role for ${u.full_name}`} className="select-sm" disabled={busy || u.id === user.id} value={u.role}
                             onChange={(e) => void patch(`/users/${u.id}`, { role: e.target.value }, `${u.full_name} is now ${e.target.value}.`)}>
                             {['admin', 'couple', 'agency', 'vendor', 'guest'].map((r) => <option key={r} value={r}>{humanize(r)}</option>)}
                           </select>
@@ -123,7 +144,7 @@ export default function AdminCmsPage() {
                       </td>
                       <td data-label="Status">
                         <span>
-                          <select aria-label={`Status for ${u.full_name}`} className="select-sm" disabled={busy} value={u.status}
+                          <select aria-label={`Status for ${u.full_name}`} className="select-sm" disabled={busy || u.id === user.id} value={u.status}
                             onChange={(e) => void patch(`/users/${u.id}`, { status: e.target.value }, `${u.full_name} is now ${e.target.value}.`)}>
                             <option value="active">Active</option>
                             <option value="suspended">Suspended</option>
@@ -132,7 +153,10 @@ export default function AdminCmsPage() {
                       </td>
                       <td>
                         {u.id !== user.id && (
-                          <div className="flex sm:justify-end">
+                          <div className="flex gap-1 sm:justify-end">
+                            <button type="button" className={btnGhost} disabled={busy} aria-label={`Create reset link for ${u.full_name}`} onClick={() => void createResetLink(u)}>
+                              <KeyRound className="h-4 w-4" /> Reset link
+                            </button>
                             <button type="button" className={btnDanger} disabled={busy} aria-label={`Delete ${u.full_name}`} title="Delete"
                               onClick={() => void remove(`/users/${u.id}`, `Delete ${u.full_name}?`, 'This also permanently deletes every wedding they own, with its guests, budget and gifts. To only block sign-in, suspend them instead.', 'Delete user')}>
                               <Trash2 className="h-4 w-4" />
@@ -146,6 +170,8 @@ export default function AdminCmsPage() {
               </table>
             </Card>
           )}
+
+          {tab === 'permissions' && <PermissionsTab />}
 
           {tab === 'orders' && (
             <Card flush>
@@ -222,6 +248,23 @@ export default function AdminCmsPage() {
           )}
         </>
       )}
+
+      <Modal open={resetLink !== null} onClose={() => setResetLink(null)} label="Password reset link">
+        {resetLink && (
+          <>
+            <h2 className="text-xl font-semibold">Reset link for {resetLink.name}</h2>
+            <p className="mt-2 text-sm text-muted">
+              Send this only to {resetLink.name}. Anyone who opens it can set a new password. It works once, for {resetLink.validHours} hours, and replaces any earlier link.
+            </p>
+            <p className="mt-4 select-all break-all rounded-lg bg-sunken px-3 py-2 text-[13px]">{resetLink.url}</p>
+            {copied && <p role="status" className="mt-3 text-sm font-medium">{copied}</p>}
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" className={btnPrimary} onClick={() => void copyResetLink()}><Copy className="h-4 w-4" /> Copy link</button>
+              <button type="button" className={btnSecondary} onClick={() => setResetLink(null)}>Close</button>
+            </div>
+          </>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -26,7 +26,7 @@ const BLANK = {
 };
 
 export default function WeddingsPage() {
-  const { user, weddings, activeWedding, activeWeddingId, setActiveWeddingId, refreshWeddings } = useAuth();
+  const { user, weddings, activeWedding, activeWeddingId, setActiveWeddingId, refreshWeddings, can } = useAuth();
   const [form, setForm] = useState<any>(BLANK);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -39,10 +39,7 @@ export default function WeddingsPage() {
   const [error, setError] = useState('');
 
   // Match the wedding-management policy enforced by the backend.
-  const canCreateWedding =
-    user?.role === 'admin' ||
-    user?.role === 'couple' ||
-    user?.role === 'agency';
+  const canCreateWedding = can('weddings', 'manage');
 
   const canManageWedding = (w: any) =>
     Boolean(w && canCreateWedding && (user?.role === 'admin' || w.access_role === 'owner'));

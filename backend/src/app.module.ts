@@ -7,6 +7,8 @@ import { DatabaseModule } from './database/database.module';
 import { CommonModule } from './common/common.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { PermissionsGuard } from './common/guards/permissions.guard';
+import { PermissionsModule } from './permissions/permissions.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -42,6 +44,7 @@ import { MobileModule } from './mobile/mobile.module';
     TelegramModule,
     AuthModule,
     UsersModule,
+    PermissionsModule,
     WeddingsModule,
     GuestsModule,
     ServicesModule,
@@ -58,6 +61,7 @@ import { MobileModule } from './mobile/mobile.module';
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule {}
