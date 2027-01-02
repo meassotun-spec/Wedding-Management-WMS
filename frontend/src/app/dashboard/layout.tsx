@@ -17,17 +17,16 @@ import {
   BarChart3,
   Smartphone,
   Shield,
-  LogOut,
   Menu,
   X,
-  ExternalLink,
   KeyRound,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { AccessDenied, Avatar, Badge, ConfirmProvider, Logo, Notice, btnGhost } from '@/components/ui';
+import { AccessDenied, Badge, ConfirmProvider, Logo, Notice, btnGhost } from '@/components/ui';
 import { GlobalSearch } from '@/components/global-search';
+import { UserMenu } from '@/components/user-menu';
 import { daysUntil, fmtDate } from '@/lib/api';
 import type { ModuleKey } from '@/lib/permissions';
 
@@ -196,36 +195,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           );
         })}
       </nav>
-
-      <div className="flex items-center gap-3 border-t border-line p-4">
-        <Link
-          href="/dashboard/profile"
-          title="My profile"
-          aria-label={`My profile: ${user.fullName}`}
-          aria-current={pathname.startsWith('/dashboard/profile') ? 'page' : undefined}
-          onClick={() => setOpen(false)}
-          className="-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-2 hover:bg-sunken"
-        >
-          <Avatar name={user.fullName} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{user.fullName}</span>
-            <span className="block truncate text-[13px] text-muted">{user.email}</span>
-            <span className="block text-[13px] capitalize text-muted">{user.role}</span>
-          </span>
-        </Link>
-        <button
-          type="button"
-          aria-label="Sign out"
-          title="Sign out"
-          className={btnGhost}
-          onClick={() => {
-            logout();
-            router.push('/login');
-          }}
-        >
-          <LogOut className="h-[18px] w-[18px]" />
-        </button>
-      </div>
     </div>
   );
 
@@ -247,9 +216,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Menu className="h-5 w-5" />
             </button>
             <GlobalSearch pages={searchPages} />
-            <Link href="/" className={`${btnGhost} ml-auto shrink-0`} aria-label="Sales website">
-              <span className="hidden sm:inline">Sales website</span> <ExternalLink className="h-4 w-4" />
-            </Link>
+            <div className="ml-auto">
+              <UserMenu
+                inDashboard
+                user={user}
+                onSignOut={() => {
+                  logout();
+                  router.push('/login');
+                }}
+              />
+            </div>
           </header>
 
           <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:p-8">
