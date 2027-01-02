@@ -174,9 +174,8 @@ export default function SalesHomePage() {
           <div className="flex items-center gap-2">
             {/* Keep the space but hide the link until we know whether someone is signed in. */}
             {!user && (
-              <Link href="/login" className={`${btnSecondary} max-sm:hidden ${loading ? 'invisible' : ''}`}>Sign in</Link>
+              <Link href="/login" className={`${btnSecondary} ${loading ? 'invisible' : ''}`}>Sign in</Link>
             )}
-            <Link href="/dashboard" className={btnPrimary}>Workspace</Link>
             {user && <UserMenu user={user} onSignOut={logout} />}
           </div>
         </div>
