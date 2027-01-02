@@ -171,7 +171,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           href="/dashboard/profile"
           title="My profile"
           aria-label={`My profile: ${user.fullName}`}
-          aria-current={pathname === '/dashboard/profile' ? 'page' : undefined}
+          aria-current={pathname.startsWith('/dashboard/profile') ? 'page' : undefined}
           onClick={() => setOpen(false)}
           className="-m-2 flex min-w-0 flex-1 items-center gap-3 rounded-[10px] p-2 hover:bg-sunken"
         >

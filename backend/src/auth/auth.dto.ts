@@ -40,6 +40,22 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(40)
   phone?: string;
+
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(190)
+  email?: string;
+
+  /** Needed only when the email changes. */
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
+}
+
+export class DeleteAccountDto {
+  @IsString()
+  @MinLength(1)
+  password: string;
 }
 
 export class ChangePasswordDto {

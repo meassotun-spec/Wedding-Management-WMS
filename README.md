@@ -71,7 +71,7 @@ The admin password must be changed before deployment.
 10. **Sales Website** — Public Next.js landing page loading packages & CMS content from `/api/public/*` with booking inquiry form.
 11. **Admin & CMS** — Admin tabs for packages, sales orders, and editable landing page hero copy.
 12. **Target Customers (Couple, Agency, Vendor)** — `wedding_members` table for multi-role assignment per wedding.
-13. **User Management** — Admin user listing, role assignment, active/suspended toggle, bcrypt hashing (`bcryptjs`), and a role × module permission grid (no access / view / edit) enforced by the API. Profile page, password change, and password reset by email (`SMTP_*`) or by a link an admin sends.
+13. **User Management** — Admin user listing, role assignment, active/suspended toggle, bcrypt hashing (`bcryptjs`), and a role × module permission grid (no access / view / edit) enforced by the API. Profile page (name, email, password, delete account), and password reset by email (`SMTP_*`) or by a link an admin sends.
 14. **Reports & Dashboard** — SQL aggregations, breakdowns by category/method, printable report, and CSV guest export.
 15. **Mobile App (View Only)** — Strictly read-only `GET /api/mobile/**` API + in-app mobile preview page (`/dashboard/mobile-preview`).
 
