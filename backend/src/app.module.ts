@@ -24,6 +24,7 @@ import { RemindersModule } from './reminders/reminders.module';
 import { CmsModule } from './cms/cms.module';
 import { ReportsModule } from './reports/reports.module';
 import { MobileModule } from './mobile/mobile.module';
+import { SearchModule } from './search/search.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { MobileModule } from './mobile/mobile.module';
     CmsModule,
     ReportsModule,
     MobileModule,
+    SearchModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

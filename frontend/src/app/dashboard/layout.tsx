@@ -21,10 +21,13 @@ import {
   Menu,
   X,
   ExternalLink,
+  KeyRound,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
 import { AccessDenied, Avatar, Badge, ConfirmProvider, Logo, Notice, btnGhost } from '@/components/ui';
+import { GlobalSearch } from '@/components/global-search';
 import { daysUntil, fmtDate } from '@/lib/api';
 import type { ModuleKey } from '@/lib/permissions';
 
@@ -124,6 +127,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     !['reports', 'mobile'].includes(currentModule);
 
   const days = daysUntil(activeWedding?.event_date);
+  const countdown = days === null ? '' : days > 0 ? `${days} days to go` : days === 0 ? 'Today' : `${-days} days ago`;
+
+  const searchPages = [
+    ...NAV_GROUPS.flatMap((g) => g.items).filter((item) => canSee(item)),
+    { href: '/dashboard/profile', label: 'My profile & settings', icon: UserRound },
+    { href: '/dashboard/profile/password', label: 'Change password', icon: KeyRound },
+  ];
 
   const navContent = (
     <div className="flex h-full flex-col border-r border-line bg-surface">
@@ -132,6 +142,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <button type="button" className={`${btnGhost} lg:hidden`} onClick={() => setOpen(false)} aria-label="Close menu">
           <X className="h-5 w-5" />
         </button>
+      </div>
+
+      <div className="border-b border-line px-4 pb-4">
+        <div className="mb-1.5 flex min-h-6 items-center justify-between gap-2">
+          <span className="text-[13px] text-muted">{activeWedding ? fmtDate(activeWedding.event_date) : 'Active wedding'}</span>
+          {countdown && <Badge tone="gold">{countdown}</Badge>}
+        </div>
+        <select
+          aria-label="Active wedding"
+          value={activeWeddingId ?? ''}
+          onChange={(e) => setActiveWeddingId(Number(e.target.value))}
+          disabled={weddings.length === 0}
+          className="select-sm w-full !min-h-10 !text-sm"
+        >
+          {weddings.length === 0 && <option value="">No weddings yet</option>}
+          {weddings.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.title} · {fmtDate(w.event_date)}
+            </option>
+          ))}
+        </select>
       </div>
 
       <nav aria-label="Workspace" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
@@ -215,31 +246,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <button type="button" onClick={() => setOpen(true)} className={`${btnGhost} -ml-2 lg:hidden`} aria-label="Open menu">
               <Menu className="h-5 w-5" />
             </button>
-            <select
-              aria-label="Active wedding"
-              value={activeWeddingId ?? ''}
-              onChange={(e) => setActiveWeddingId(Number(e.target.value))}
-              disabled={weddings.length === 0}
-              className="select-sm min-w-0 max-w-sm flex-1 !min-h-10 !text-sm"
-            >
-              {weddings.length === 0 && <option value="">No weddings yet</option>}
-              {weddings.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.title} · {fmtDate(w.event_date)}
-                </option>
-              ))}
-            </select>
-            {days !== null && (
-              <span className="hidden md:block">
-                <Badge tone="gold">{days > 0 ? `${days} days to go` : days === 0 ? 'Today' : `${-days} days ago`}</Badge>
-              </span>
-            )}
+            <GlobalSearch pages={searchPages} />
             <Link href="/" className={`${btnGhost} ml-auto shrink-0`} aria-label="Sales website">
               <span className="hidden sm:inline">Sales website</span> <ExternalLink className="h-4 w-4" />
             </Link>
           </header>
 
           <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:p-8">
+            {activeWedding && (
+              <button type="button" onClick={() => setOpen(true)} className="no-print -mt-2 mb-3 flex min-h-9 max-w-full items-center gap-2 text-[13px] text-muted lg:hidden">
+                <Heart className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                <span className="truncate">{activeWedding.title}</span>
+                <span className="shrink-0 font-medium text-brand">Change<span className="sr-only"> wedding</span></span>
+              </button>
+            )}
             {viewOnly && <Notice tone="info">Your role can view this page but not change it.</Notice>}
             {blocked ? <AccessDenied>Your role does not have access to this page.</AccessDenied> : children}
           </main>

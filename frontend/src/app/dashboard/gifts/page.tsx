@@ -374,7 +374,7 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
               </thead>
               <tbody>
                 {giftsData.items.map((g: any) => (
-                  <tr key={g.id}>
+                  <tr key={g.id} id={`gift-${g.id}`}>
                     <td>
                       <div className="flex flex-wrap items-center gap-2 font-medium">
                         {g.giver_name}

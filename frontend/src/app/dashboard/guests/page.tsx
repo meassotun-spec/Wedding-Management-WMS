@@ -356,7 +356,7 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
             </thead>
             <tbody>
               {guests.map((g) => (
-                <tr key={g.id}>
+                <tr key={g.id} id={`guest-${g.id}`}>
                   <td>
                     <p className="font-medium">{g.full_name}</p>
                     {g.phone && <p className="text-[13px] text-muted">{g.phone}</p>}

@@ -9,6 +9,7 @@ import {
   AccessDenied, Badge, Card, EmptyState, Field, LoadingState, Modal, Notice, PageHeader,
   btnDanger, btnGhost, btnPrimary, btnSecondary, inputCls, useConfirm,
 } from '@/components/ui';
+import { REVEAL_EVENT } from '@/lib/reveal';
 import { PermissionsTab } from './permissions-tab';
 
 const TABS = [
@@ -32,6 +33,13 @@ export default function AdminCmsPage() {
   const [loadError, setLoadError] = useState('');
   const { busy, error, message, run, clear } = useAction();
   const confirm = useConfirm();
+
+  // A user picked in the global search is only on the first tab.
+  useEffect(() => {
+    const onReveal = (e: Event) => { if ((e as CustomEvent<string>).detail.startsWith('user-')) setTab('users'); };
+    window.addEventListener(REVEAL_EVENT, onReveal);
+    return () => window.removeEventListener(REVEAL_EVENT, onReveal);
+  }, []);
 
   const load = useCallback(async () => {
     if (user?.role !== 'admin') return;
@@ -128,7 +136,7 @@ export default function AdminCmsPage() {
                 <thead><tr><th>User</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {users.map((u) => (
-                    <tr key={u.id}>
+                    <tr key={u.id} id={`user-${u.id}`}>
                       <td>
                         <p className="font-medium">{u.full_name}{u.id === user.id && <span className="font-normal text-muted"> (you)</span>}</p>
                         <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{u.email}</p>

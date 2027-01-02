@@ -113,7 +113,7 @@ export default function StockPage() {
                 <thead><tr><th>Item</th><th className="num">Required</th><th className="num">Available</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {items.map((i) => (
-                    <tr key={i.id}>
+                    <tr key={i.id} id={`stock-${i.id}`}>
                       <td>
                         <p className="font-medium">{i.name}</p>
                         <p className="text-[13px] text-muted">{i.category} · {i.unit}</p>

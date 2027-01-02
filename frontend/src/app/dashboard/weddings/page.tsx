@@ -198,7 +198,7 @@ export default function WeddingsPage() {
             {weddings.map((w) => {
               const active = w.id === activeWeddingId;
               return (
-                <li key={w.id} className={`rounded-2xl border bg-surface p-5 shadow-card ${active ? 'border-brand ring-1 ring-brand' : 'border-line'}`}>
+                <li key={w.id} id={`wedding-${w.id}`} className={`rounded-2xl border bg-surface p-5 shadow-card ${active ? 'border-brand ring-1 ring-brand' : 'border-line'}`}>
                   <div className="flex items-start justify-between gap-3">
                     <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{w.title}</h2>
                     <Badge tone="gold">{w.access_role || (user?.role === 'admin' ? 'admin' : 'member')}</Badge>

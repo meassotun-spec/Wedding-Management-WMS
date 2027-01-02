@@ -84,6 +84,7 @@ export function Rings({ className = '' }: { className?: string }) {
 /* ---------- Surfaces ---------- */
 
 export function Card({
+  id,
   title,
   description,
   actions,
@@ -91,6 +92,7 @@ export function Card({
   className = '',
   children,
 }: {
+  id?: string;
   title?: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
@@ -100,7 +102,7 @@ export function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className={`min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-card ${className}`}>
+    <section id={id} className={`min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-card ${className}`}>
       {(title || actions) && (
         <div className={`flex flex-wrap items-center justify-between gap-3 px-5 pt-5 ${flush ? 'pb-4' : ''}`}>
           <div className="min-w-0">
@@ -290,7 +292,7 @@ export function EmptyWeddingState() {
           </Link>
         }
       >
-        Everything here belongs to a wedding. Choose one from the top bar, or create your first profile.
+        Everything here belongs to a wedding. Choose one from the menu, or create your first profile.
       </EmptyState>
     </Card>
   );

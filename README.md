@@ -75,4 +75,6 @@ The admin password must be changed before deployment.
 14. **Reports & Dashboard** — SQL aggregations, breakdowns by category/method, printable report, and CSV guest export.
 15. **Mobile App (View Only)** — Strictly read-only `GET /api/mobile/**` API + in-app mobile preview page (`/dashboard/mobile-preview`).
 
+**Global search** — `GET /api/search?q=` and the box in the dashboard header (⌘K / Ctrl K) search every wedding the user can open, limited to the modules their role may view.
+
 > **Note:** Payment QR generation uses a demo payload (`khqr_mock`) for academic/prototype testing and is not connected to a live bank merchant account. Telegram notifications safely log as `skipped` when `TELEGRAM_BOT_TOKEN` or `chat_id` is not configured.

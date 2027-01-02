@@ -200,7 +200,7 @@ function BudgetWorkspace({ weddingId }: { weddingId: string }) {
             <thead><tr><th>Expense</th><th className="num">Amount</th><th className="num">Paid</th><th>Due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {data.items.map((item: any) => (
-                <tr key={item.id}>
+                <tr key={item.id} id={`expense-${item.id}`}>
                   <td>
                     <p className="font-medium">{item.title}</p>
                     <p className="text-[13px] text-muted">{humanize(item.category)}</p>

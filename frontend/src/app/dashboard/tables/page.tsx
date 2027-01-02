@@ -85,7 +85,7 @@ export default function TablesPage() {
           {tables?.map((t) => {
             const pct = t.capacity > 0 ? Math.round((Number(t.seated_count) / t.capacity) * 100) : 0;
             return (
-              <Card key={t.id}>
+              <Card key={t.id} id={`table-${t.id}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.name}</h2>

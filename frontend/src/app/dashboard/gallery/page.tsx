@@ -85,7 +85,7 @@ export default function GalleryPage() {
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           {photos?.map((p) => (
-            <li key={p.id} className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-line">
+            <li key={p.id} id={`photo-${p.id}`} className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-line">
               <img src={p.image_url} alt={p.title} loading="lazy" className="h-full w-full object-cover" />
               {p.is_cover ? <span className="absolute left-3 top-3"><Badge tone="gold">Cover</Badge></span> : null}
               <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/80 to-transparent p-3 pt-12 text-white">

@@ -103,7 +103,7 @@ export default function RemindersPage() {
               {items.map((r) => {
                 const { day, month } = dateParts(r.event_date);
                 return (
-                  <li key={r.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+                  <li key={r.id} id={`reminder-${r.id}`} className="flex flex-wrap items-center gap-4 px-5 py-4">
                     <div className="w-16 shrink-0 rounded-xl bg-brand-soft py-2 text-center text-brand-strong">
                       <p className="text-xl font-semibold leading-6 tabular-nums">{day}</p>
                       <p className="text-[13px]">{month}</p>

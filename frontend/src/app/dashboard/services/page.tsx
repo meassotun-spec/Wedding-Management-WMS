@@ -364,7 +364,7 @@ function ServicesWorkspace({
                 {items.map((item) => {
                   const statuses = allowedStatuses(mode, item.status);
                   return (
-                    <tr key={item.id}>
+                    <tr key={item.id} id={`service-${item.id}`}>
                       <td>
                         <p className="font-medium">{item.name}</p>
                         <p className="text-[13px] text-muted">{label(item.category)}</p>
