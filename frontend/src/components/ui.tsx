@@ -58,6 +58,15 @@ export function Logo({ inverted = false }: { inverted?: boolean }) {
   );
 }
 
+/** First letter of the name. Decorative: always shown with the name or a label. */
+export function Avatar({ name }: { name: string }) {
+  return (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blush font-semibold text-blush-strong" aria-hidden="true">
+      {name.trim().charAt(0).toUpperCase() || '?'}
+    </span>
+  );
+}
+
 /** Two linked wedding rings. Decorative. */
 export function Rings({ className = '' }: { className?: string }) {
   return (

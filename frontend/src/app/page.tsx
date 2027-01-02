@@ -20,6 +20,8 @@ import {
   Users,
 } from 'lucide-react';
 import { apiFetch, fmtCurrency } from '@/lib/api';
+import { useAuth } from '@/components/auth-context';
+import { UserMenu } from '@/components/user-menu';
 import { Badge, Field, Logo, Notice, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
 
 interface Pkg {
@@ -100,6 +102,7 @@ const FEATURES = [
 ];
 
 export default function SalesHomePage() {
+  const { user, loading, logout } = useAuth();
   const [packages, setPackages] = useState<Pkg[]>(FALLBACK_PACKAGES);
   const [heroTitle, setHeroTitle] = useState('Every detail. One unforgettable day.');
   const [heroSub, setHeroSub] = useState(
@@ -169,8 +172,12 @@ export default function SalesHomePage() {
             <a href="#order" className="hover:text-brand">Book a demo</a>
           </nav>
           <div className="flex items-center gap-2">
-            <Link href="/login" className={`${btnSecondary} max-sm:hidden`}>Sign in</Link>
+            {/* Keep the space but hide the link until we know whether someone is signed in. */}
+            {!user && (
+              <Link href="/login" className={`${btnSecondary} max-sm:hidden ${loading ? 'invisible' : ''}`}>Sign in</Link>
+            )}
             <Link href="/dashboard" className={btnPrimary}>Workspace</Link>
+            {user && <UserMenu user={user} onSignOut={logout} />}
           </div>
         </div>
       </header>

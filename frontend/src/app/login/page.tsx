@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -10,7 +10,7 @@ import { Field, Logo, Notice, Rings, btnPrimary, inputCls } from '@/components/u
 
 export default function LoginPage() {
   const router = useRouter();
-  const { setSession } = useAuth();
+  const { user, setSession } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -19,6 +19,11 @@ export default function LoginPage() {
   const [role, setRole] = useState<'couple' | 'agency' | 'vendor'>('couple');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Covers both a successful sign-in and opening this page while already signed in.
+  useEffect(() => {
+    if (user) router.replace('/dashboard');
+  }, [user, router]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +41,6 @@ export default function LoginPage() {
               body: JSON.stringify({ fullName, email, phone, password, role }),
             });
       setSession(res.token, res.user);
-      router.push('/dashboard');
     } catch (err: any) {
       setError(err.message || 'Authentication failed.');
     } finally {
@@ -87,14 +91,14 @@ export default function LoginPage() {
               </>
             )}
             <Field label="Email">
-              <input className={inputCls} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="couple@everafter.kh" />
+              <input className={inputCls} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
             </Field>
             <Field label="Password" hint={login ? undefined : 'At least 8 characters.'}>
               <input className={inputCls} type="password" required minLength={login ? 1 : 8} autoComplete={login ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} />
             </Field>
             {error && <Notice tone="danger">{error}</Notice>}
-            <button type="submit" disabled={busy} className={`${btnPrimary} w-full !min-h-12`}>
-              {busy ? 'Please wait...' : login ? 'Sign in' : 'Create account'}
+            <button type="submit" disabled={busy || user !== null} className={`${btnPrimary} w-full !min-h-12`}>
+              {busy || user ? 'Please wait...' : login ? 'Sign in' : 'Create account'}
             </button>
           </form>
 

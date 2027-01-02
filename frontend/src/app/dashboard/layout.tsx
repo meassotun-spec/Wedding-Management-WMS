@@ -24,7 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { Badge, ConfirmProvider, Logo, btnGhost } from '@/components/ui';
+import { Avatar, Badge, ConfirmProvider, Logo, btnGhost } from '@/components/ui';
 import { daysUntil, fmtDate } from '@/lib/api';
 
 type NavItem = {
@@ -157,9 +157,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </nav>
 
       <div className="flex items-center gap-3 border-t border-line p-4">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blush font-semibold text-blush-strong" aria-hidden="true">
-          {user.fullName.trim().charAt(0).toUpperCase() || '?'}
-        </span>
+        <Avatar name={user.fullName} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{user.fullName}</p>
           <p className="truncate text-[13px] text-muted" title={user.email}>{user.email}</p>
