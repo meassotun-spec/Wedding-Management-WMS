@@ -92,7 +92,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const setSession = (token: string, nextUser: AuthUser) => {
     localStorage.setItem('wms_token', token);
     setUser(nextUser);
-    refreshWeddings();
+    // Stay in the loading state until weddings arrive, so the dashboard does
+    // not flash "create a wedding first" straight after signing in.
+    setLoading(true);
+    void refreshWeddings().finally(() => setLoading(false));
   };
 
   const logout = () => {

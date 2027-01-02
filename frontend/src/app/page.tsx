@@ -16,9 +16,11 @@ import {
   ShieldCheck,
   Check,
   ArrowRight,
+  Gift,
+  Users,
 } from 'lucide-react';
 import { apiFetch, fmtCurrency } from '@/lib/api';
-import { Badge, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
+import { Badge, Field, Logo, Notice, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
 
 interface Pkg {
   id: number;
@@ -112,7 +114,7 @@ export default function SalesHomePage() {
     eventDate: '',
     notes: '',
   });
-  const [orderMsg, setOrderMsg] = useState('');
+  const [orderMsg, setOrderMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -133,7 +135,7 @@ export default function SalesHomePage() {
   const submitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setOrderMsg('');
+    setOrderMsg(null);
     try {
       const res = await apiFetch<{ orderId: number }>('/public/orders', {
         method: 'POST',
@@ -143,234 +145,213 @@ export default function SalesHomePage() {
           eventDate: orderForm.eventDate || undefined,
         }),
       });
-      setOrderMsg(`Thank you! Your inquiry #${res.orderId} has been received.`);
+      setOrderMsg({ ok: true, text: `Thank you! Your inquiry #${res.orderId} has been received.` });
       setOrderForm({ customerName: '', email: '', phone: '', customerType: 'couple', eventDate: '', notes: '' });
     } catch (err: any) {
-      setOrderMsg(err.message || 'Could not submit inquiry. Ensure the NestJS API is running.');
+      setOrderMsg({ ok: false, text: err.message || 'Could not submit inquiry. Ensure the NestJS API is running.' });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const setOrder = (key: keyof typeof orderForm) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+      setOrderForm({ ...orderForm, [key]: e.target.value });
+
   return (
-    <div className="min-h-screen bg-[#f7f4ef]">
-      {/* Navbar */}
-      <header className="sticky top-0 z-30 border-b border-[#e5dfd5] bg-[#f7f4ef]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#22382c] font-serif-display text-lg text-[#e8dcc2]">
-              E
-            </span>
-            <div>
-              <p className="font-serif-display text-lg leading-none text-[#22382c]">Ever After</p>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#7a5f2b]">Wedding WMS</p>
-            </div>
-          </Link>
-          <nav className="hidden items-center gap-6 text-sm text-[#49544b] md:flex">
-            <a href="#features" className="hover:text-[#22382c]">Features</a>
-            <a href="#packages" className="hover:text-[#22382c]">Packages</a>
-            <a href="#order" className="hover:text-[#22382c]">Book Demo</a>
+    <div className="min-h-screen bg-surface">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-8">
+          <Link href="/" aria-label="Ever After home"><Logo /></Link>
+          <nav aria-label="Main" className="hidden items-center gap-8 text-sm font-medium md:flex">
+            <a href="#features" className="hover:text-brand">Features</a>
+            <a href="#packages" className="hover:text-brand">Packages</a>
+            <a href="#order" className="hover:text-brand">Book a demo</a>
           </nav>
           <div className="flex items-center gap-2">
-            <Link href="/login" className={btnSecondary}>
-              Sign in
-            </Link>
-            <Link href="/dashboard" className={btnPrimary}>
-              Workspace <ArrowRight className="h-4 w-4" />
-            </Link>
+            <Link href="/login" className={`${btnSecondary} max-sm:hidden`}>Sign in</Link>
+            <Link href="/dashboard" className={btnPrimary}>Workspace</Link>
           </div>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 lg:grid-cols-12 lg:py-24">
-        <div className="lg:col-span-7">
-          <Badge tone="gold">Next.js · NestJS · MySQL</Badge>
-          <h1 className="font-serif-display mt-5 text-5xl leading-[1.06] text-[#22382c] sm:text-6xl">
-            {heroTitle}
-          </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-[#556157]">{heroSub}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/login" className={btnPrimary}>
-              Start planning free <ArrowRight className="h-4 w-4" />
-            </Link>
-            <a href="#packages" className={btnSecondary}>
-              View packages
-            </a>
-          </div>
-          <div className="mt-8 flex flex-wrap gap-6 text-sm text-[#5d685f]">
-            <span>✓ 15 Scope Modules</span>
-            <span>✓ 5 User Roles</span>
-            <span>✓ Swagger API Docs</span>
-            <span>✓ KHQR & Telegram Ready</span>
-          </div>
-        </div>
-
-        <div className="lg:col-span-5">
-          <div className="rounded-3xl border border-[#dfd6c7] bg-[#22382c] p-8 text-[#f4efe4] shadow-xl">
-            <p className="text-xs uppercase tracking-[0.2em] text-[#c4ad82]">Demo System Preview</p>
-            <h2 className="font-serif-display mt-2 text-3xl">Dara &amp; Sokha</h2>
-            <p className="mt-1 text-sm text-[#c7d3c9]">Phnom Penh · Grand Ballroom</p>
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              {[
-                ['Guests RSVP', '248 / 300'],
-                ['Tables Ready', '28 / 30'],
-                ['Budget Used', '74%'],
-                ['Telegram Alerts', 'Active'],
-              ].map(([k, v]) => (
-                <div key={k} className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-                  <p className="text-xs text-[#c7d3c9]">{k}</p>
-                  <p className="font-serif-display mt-1 text-xl">{v}</p>
-                </div>
+      <section className="overflow-hidden bg-brand-deep text-white">
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:py-24">
+          <div className="min-w-0">
+            <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl xl:text-6xl">{heroTitle}</h1>
+            <p className="mt-5 max-w-xl text-lg text-white/85">{heroSub}</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/login" className={`${btnSecondary} border-transparent !px-5 !py-3`}>
+                Start planning free <ArrowRight className="h-4 w-4" />
+              </Link>
+              <a href="#packages" className="inline-flex min-h-11 items-center rounded-[10px] border border-white/35 px-5 text-sm font-medium hover:bg-white/10">
+                View packages
+              </a>
+            </div>
+            <ul className="mt-9 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/85">
+              {['15 scope modules', '5 user roles', 'Swagger API docs', 'KHQR & Telegram ready'].map((text) => (
+                <li key={text} className="inline-flex items-center gap-1.5"><Check className="h-4 w-4 text-[#f6b9a8]" aria-hidden="true" /> {text}</li>
               ))}
-            </div>
-            <div className="mt-6 rounded-2xl border border-[#c4ad82]/30 bg-[#c4ad82]/10 p-4 text-xs text-[#e8dcc2]">
-              💌 <strong>Telegram Bot:</strong> New gift confirmed — $200.00 via KHQR · Guest linked automatically.
-            </div>
+            </ul>
           </div>
+          <HeroPreview />
         </div>
       </section>
 
-      {/* Target Customers */}
-      <section className="border-y border-[#e5dfd5] bg-white py-14">
-        <div className="mx-auto grid max-w-6xl gap-6 px-5 md:grid-cols-3">
-          {[
-            ['Couples', 'Plan guests, QR invitations, budget, pre-wedding photos, and gift records in one calm workspace.'],
-            ['Wedding Agencies', 'Manage multiple client weddings, coordinate teams, monitor stock shortages, and export reports.'],
-            ['Vendors & Decorators', 'Receive assigned wedding access, track service bookings, quantities, and deposit statuses.'],
-          ].map(([title, desc]) => (
-            <div key={title} className="rounded-2xl border border-[#ebe5dc] bg-[#f9f7f3] p-6">
-              <p className="font-serif-display text-2xl text-[#22382c]">{title}</p>
-              <p className="mt-2 text-sm leading-relaxed text-[#5c675e]">{desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Features */}
-      <section id="features" className="mx-auto max-w-6xl px-5 py-20">
-        <div className="mb-12 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7a5f2b]">System Scope 1–15</p>
-          <h2 className="font-serif-display mt-2 text-4xl text-[#22382c]">Everything inside Ever After</h2>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="rounded-2xl border border-[#e5dfd5] bg-white p-6 transition hover:border-[#b7c4b3]">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e6ece2] text-[#22382c]">
-                <Icon className="h-5 w-5" />
-              </div>
-              <h3 className="font-serif-display mt-4 text-xl text-[#22382c]">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#5d685f]">{desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Packages */}
-      <section id="packages" className="border-t border-[#e5dfd5] bg-[#efeae0] py-20">
-        <div className="mx-auto max-w-6xl px-5">
-          <div className="mb-12 text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7a5f2b]">Packages &amp; Pricing</p>
-            <h2 className="font-serif-display mt-2 text-4xl text-[#22382c]">Choose your wedding plan</h2>
+      <section aria-label="Who it is for" className="mx-auto grid max-w-7xl gap-x-12 gap-y-8 px-4 py-16 sm:px-8 md:grid-cols-3">
+        {[
+          ['Couples', 'Plan guests, QR invitations, budget, pre-wedding photos, and gift records in one calm workspace.'],
+          ['Wedding agencies', 'Manage multiple client weddings, coordinate teams, monitor stock shortages, and export reports.'],
+          ['Vendors & decorators', 'Receive assigned wedding access, track service bookings, quantities, and deposit statuses.'],
+        ].map(([title, desc]) => (
+          <div key={title}>
+            <h2 className="text-xl font-semibold">{title}</h2>
+            <p className="mt-2 text-muted">{desc}</p>
           </div>
-          <div className="grid gap-6 lg:grid-cols-3">
-            {packages.map((pkg) => (
-              <div
-                key={pkg.id}
-                className={`flex flex-col rounded-3xl border p-8 ${
-                  pkg.is_featured
-                    ? 'border-[#22382c] bg-[#22382c] text-[#f5f1e8] shadow-lg'
-                    : 'border-[#ddd5c7] bg-white text-[#2c352f]'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-widest opacity-80">{pkg.audience}</span>
-                  {pkg.is_featured ? <Badge tone="gold">Popular</Badge> : null}
+        ))}
+      </section>
+
+      <section id="features" className="bg-canvas py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8">
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Everything inside Ever After</h2>
+          <ul className="mt-10 grid gap-x-10 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(({ icon: Icon, title, desc }) => (
+              <li key={title} className="flex gap-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-semibold">{title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">{desc}</p>
                 </div>
-                <h3 className="font-serif-display mt-3 text-3xl">{pkg.name}</h3>
-                <p className="mt-2 text-sm opacity-80">{pkg.tagline}</p>
-                <p className="font-serif-display mt-6 text-5xl">{fmtCurrency(pkg.price, pkg.currency)}</p>
-                <ul className="mt-6 flex-1 space-y-2.5 text-sm">
-                  {(pkg.features || []).map((f) => (
-                    <li key={f} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#c4ad82]" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <a
-                  href="#order"
-                  onClick={() => setSelectedPkgId(pkg.id)}
-                  className={`mt-8 rounded-xl px-4 py-3 text-center text-sm font-medium transition ${
-                    pkg.is_featured
-                      ? 'bg-[#c4ad82] text-[#1e2d24] hover:bg-[#d5bf95]'
-                      : 'bg-[#45634f] text-white hover:bg-[#2f4938]'
-                  }`}
-                >
-                  Select {pkg.name}
-                </a>
-              </div>
+              </li>
             ))}
+          </ul>
+        </div>
+      </section>
+
+      <section id="packages" className="py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8">
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Choose your wedding plan</h2>
+          <div className="mt-10 grid gap-6 lg:grid-cols-3">
+            {packages.map((pkg) => {
+              const featured = Boolean(pkg.is_featured);
+              return (
+                <div key={pkg.id} className={`flex flex-col rounded-3xl p-7 sm:p-8 ${featured ? 'bg-brand-deep text-white' : 'border border-line bg-surface'}`}>
+                  <div className="flex min-h-7 items-center justify-between gap-3">
+                    <span className={`text-sm ${featured ? 'text-white/80' : 'text-muted'}`}>For {pkg.audience === 'agency' ? 'agencies' : `${pkg.audience}s`}</span>
+                    {featured && <Badge tone="gold">Popular</Badge>}
+                  </div>
+                  <h3 className="mt-2 text-2xl font-semibold">{pkg.name}</h3>
+                  <p className={`mt-1 text-sm ${featured ? 'text-white/80' : 'text-muted'}`}>{pkg.tagline}</p>
+                  <p className="mt-6 text-4xl font-semibold tracking-tight">{fmtCurrency(pkg.price, pkg.currency)}</p>
+                  <ul className="mt-6 flex-1 space-y-3 text-sm">
+                    {(pkg.features || []).map((f) => (
+                      <li key={f} className="flex items-start gap-2.5">
+                        <Check className={`mt-0.5 h-4 w-4 shrink-0 ${featured ? 'text-[#f6b9a8]' : 'text-brand'}`} aria-hidden="true" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <a href="#order" onClick={() => setSelectedPkgId(pkg.id)} className={`${featured ? `${btnSecondary} border-transparent` : btnPrimary} mt-8`}>
+                    Choose {pkg.name}
+                  </a>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Order / Inquiry */}
-      <section id="order" className="mx-auto max-w-3xl px-5 py-20">
-        <div className="rounded-3xl border border-[#e5dfd5] bg-white p-8 shadow-xs sm:p-10">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7a5f2b]">Sales Inquiry &amp; Booking</p>
-          <h2 className="font-serif-display mt-1 text-3xl text-[#22382c]">Request your wedding workspace</h2>
-          <form onSubmit={submitOrder} className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Your Name *</label>
-              <input className={inputCls} required value={orderForm.customerName} onChange={(e) => setOrderForm({ ...orderForm, customerName: e.target.value })} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Email *</label>
-              <input className={inputCls} type="email" required value={orderForm.email} onChange={(e) => setOrderForm({ ...orderForm, email: e.target.value })} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Phone</label>
-              <input className={inputCls} value={orderForm.phone} onChange={(e) => setOrderForm({ ...orderForm, phone: e.target.value })} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Customer Type</label>
-              <select className={inputCls} value={orderForm.customerType} onChange={(e) => setOrderForm({ ...orderForm, customerType: e.target.value })}>
+      <section id="order" className="bg-blush py-20">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-8 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Request your wedding workspace</h2>
+            <p className="mt-4 max-w-md">Tell us about your date and the plan you have in mind. We will get back to you to set everything up.</p>
+          </div>
+          <form onSubmit={submitOrder} className="grid gap-4 rounded-3xl bg-surface p-6 sm:grid-cols-2 sm:p-8 lg:col-span-7">
+            <Field label="Your name *"><input className={inputCls} required autoComplete="name" value={orderForm.customerName} onChange={setOrder('customerName')} /></Field>
+            <Field label="Email *"><input className={inputCls} type="email" required autoComplete="email" value={orderForm.email} onChange={setOrder('email')} /></Field>
+            <Field label="Phone"><input className={inputCls} type="tel" autoComplete="tel" value={orderForm.phone} onChange={setOrder('phone')} /></Field>
+            <Field label="I am a">
+              <select className={inputCls} value={orderForm.customerType} onChange={setOrder('customerType')}>
                 <option value="couple">Couple</option>
-                <option value="agency">Wedding Agency</option>
+                <option value="agency">Wedding agency</option>
                 <option value="vendor">Vendor</option>
               </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Selected Package</label>
+            </Field>
+            <Field label="Package">
               <select className={inputCls} value={selectedPkgId ?? ''} onChange={(e) => setSelectedPkgId(e.target.value ? Number(e.target.value) : null)}>
-                <option value="">General Inquiry</option>
+                <option value="">General inquiry</option>
                 {packages.map((p) => (
                   <option key={p.id} value={p.id}>{p.name} ({fmtCurrency(p.price, p.currency)})</option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Wedding Date</label>
-              <input className={inputCls} type="date" value={orderForm.eventDate} onChange={(e) => setOrderForm({ ...orderForm, eventDate: e.target.value })} />
-            </div>
+            </Field>
+            <Field label="Wedding date"><input className={inputCls} type="date" value={orderForm.eventDate} onChange={setOrder('eventDate')} /></Field>
+            <Field label="Notes" className="sm:col-span-2"><textarea className={inputCls} rows={3} value={orderForm.notes} onChange={setOrder('notes')} /></Field>
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Notes</label>
-              <textarea className={inputCls} rows={3} value={orderForm.notes} onChange={(e) => setOrderForm({ ...orderForm, notes: e.target.value })} />
-            </div>
-            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
-              <button type="submit" disabled={submitting} className={btnPrimary}>
-                {submitting ? 'Submitting...' : 'Submit Booking Inquiry'}
-              </button>
-              {orderMsg && <p className="text-sm text-[#285437]">{orderMsg}</p>}
+              {orderMsg && <Notice tone={orderMsg.ok ? 'success' : 'danger'}>{orderMsg.text}</Notice>}
+              <button type="submit" disabled={submitting} className={btnPrimary}>{submitting ? 'Sending...' : 'Send inquiry'}</button>
             </div>
           </form>
         </div>
       </section>
 
-      <footer className="border-t border-[#e5dfd5] bg-[#22382c] py-8 text-center text-xs text-[#c7d3c9]">
-        Ever After Wedding Management System · Built with Next.js, NestJS &amp; MySQL · Target Release 01/07/2027
+      <footer className="bg-brand-deep text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-6 px-4 py-10 sm:px-8">
+          <Logo inverted />
+          <p className="text-sm text-white/80">Wedding Management System. Built with Next.js, NestJS &amp; MySQL. Target release 01/07/2027.</p>
+        </div>
       </footer>
     </div>
+  );
+}
+
+/** A sample of the real product: the overview screen with a guest's invitation on top. */
+function HeroPreview() {
+  return (
+    <figure className="min-w-0">
+      <div className="relative pb-10 text-ink sm:pr-24">
+        <div className="rounded-3xl bg-canvas p-4 shadow-float sm:p-6">
+          <div className="flex items-end justify-between gap-4 rounded-2xl bg-brand p-5 text-white">
+            <div>
+              <p className="text-xl font-semibold sm:text-2xl">Dara &amp; Sokha</p>
+              <p className="mt-1 text-sm text-white/85">Grand Ballroom, Phnom Penh</p>
+            </div>
+            <div className="text-right">
+              <p className="text-3xl font-semibold leading-none tabular-nums">43</p>
+              <p className="text-sm text-white/85">days to go</p>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            {([
+              [Users, 'Guests replied', '248 of 300'],
+              [Wallet, 'Budget used', '74%'],
+            ] as const).map(([Icon, label, value]) => (
+              <div key={label} className="rounded-2xl bg-surface p-4 shadow-card">
+                <Icon className="h-5 w-5 text-brand" aria-hidden="true" />
+                <p className="mt-3 text-sm text-muted">{label}</p>
+                <p className="text-lg font-semibold sm:text-xl">{value}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-surface p-4 shadow-card sm:pr-28">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blush text-blush-strong"><Gift className="h-5 w-5" aria-hidden="true" /></span>
+            <div className="min-w-0 text-sm">
+              <p className="font-medium">New gift: $200.00 by KHQR</p>
+              <p className="text-muted">Sent to your Telegram group</p>
+            </div>
+          </div>
+        </div>
+        <div className="absolute -bottom-2 right-0 w-44 rotate-3 rounded-2xl bg-blush p-5 text-center shadow-float max-sm:hidden">
+          <p className="text-[13px] text-blush-strong">You are invited</p>
+          <p className="mt-1 text-lg font-semibold leading-tight">Dara &amp; Sokha</p>
+          <div className="mx-auto mt-3 flex h-24 w-24 items-center justify-center rounded-xl bg-white"><QrCode className="h-16 w-16" strokeWidth={1.5} aria-hidden="true" /></div>
+          <p className="mt-3 text-[13px]">Scan to reply</p>
+        </div>
+      </div>
+      <figcaption className="text-[13px] text-white/70 max-sm:-mt-4">Sample data shown for illustration.</figcaption>
+    </figure>
   );
 }

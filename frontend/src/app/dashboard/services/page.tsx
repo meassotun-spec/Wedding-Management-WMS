@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AlertTriangle, Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, fmtCurrency } from '@/lib/api';
+import { apiFetch, errorMessage, fmtCurrency, humanize as label } from '@/lib/api';
 import {
-  Badge, EmptyWeddingState, PageHeader,
-  btnDanger, btnPrimary, btnSecondary, inputCls,
+  AccessDenied, Badge, Card, Drawer, EmptyState, EmptyWeddingState, Field, LoadingState, Notice, PageHeader,
+  btnDanger, btnGhost, btnPrimary, btnSecondary, inputCls, useConfirm,
 } from '@/components/ui';
 
 const CATEGORIES = ['decoration', 'venue', 'catering', 'photography', 'makeup', 'music', 'mc', 'attire', 'transport', 'other'];
@@ -66,15 +66,6 @@ function allowedStatuses(mode: Mode, current: string): string[] {
   return [current];
 }
 
-function label(value: string): string {
-  if (value === 'mc') return 'MC';
-  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Request failed. Please try again.';
-}
-
 function makePayload(form: ServiceForm, vendors: Vendor[], originalVendorId: string | null) {
   const name = form.name.trim();
   const quantity = Number(form.quantity);
@@ -123,7 +114,7 @@ export default function ServicesPage() {
   const { user, weddings, activeWeddingId, activeWedding } = useAuth();
 
   if (!activeWeddingId) return <EmptyWeddingState />;
-  if (!user) return <div className="p-5 text-sm text-[#667067]">Loading your account...</div>;
+  if (!user) return <LoadingState label="Loading your account..." />;
 
   const wedding = weddings?.find((item) => String(item.id) === String(activeWeddingId));
   const mode = getMode(user.role, wedding?.access_role);
@@ -132,16 +123,12 @@ export default function ServicesPage() {
     return (
       <div>
         <PageHeader eyebrow="Scope #2" title="Services & Decoration" description="Manage wedding services." />
-        <div className="rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-8 text-center text-[#8e2920]">
-          <AlertTriangle className="mx-auto mb-4 h-7 w-7" />
-          <h2 className="text-xl font-semibold">Access Denied</h2>
-          <p className="mt-2">Only the wedding owner, admin or assigned vendors can access this page.</p>
-        </div>
+        <AccessDenied>Only the wedding owner, admin or assigned vendors can access this page.</AccessDenied>
       </div>
     );
   }
 
-return (
+  return (
     <ServicesWorkspace
       key={`${user.id}:${activeWeddingId}:${mode}`}
       weddingId={String(activeWeddingId)}
@@ -159,6 +146,7 @@ function ServicesWorkspace({
   const [items, setItems] = useState<Service[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [form, setForm] = useState<ServiceForm>(EMPTY_FORM);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<Service['id'] | null>(null);
   const [originalVendorId, setOriginalVendorId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -170,7 +158,7 @@ function ServicesWorkspace({
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const actionLock = useRef(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const confirm = useConfirm();
 
   const path = `/weddings/${weddingId}/services`;
 
@@ -219,7 +207,7 @@ function ServicesWorkspace({
       .finally(() => {
         if (!cancelled) setVendorsLoading(false);
       });
-      return () => { cancelled = true; };
+    return () => { cancelled = true; };
   }, [isManager, path, revision]);
 
   const runAction = async (action: () => Promise<void>, reloadOnError = false) => {
@@ -243,6 +231,15 @@ function ServicesWorkspace({
     setEditingId(null);
     setOriginalVendorId(null);
     setForm(EMPTY_FORM);
+    setFormOpen(false);
+  };
+
+  const closeForm = () => {
+    if (actionLock.current) return;
+    setError('');
+    // Keep a half-typed new service; an abandoned edit is discarded.
+    if (editingId !== null) resetForm();
+    else setFormOpen(false);
   };
 
   const startEdit = (item: Service) => {
@@ -263,7 +260,7 @@ function ServicesWorkspace({
       status: item.status,
       notes: item.notes ?? '',
     });
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFormOpen(true);
   };
 
   const saveService = async (event: FormEvent<HTMLFormElement>) => {
@@ -272,7 +269,7 @@ function ServicesWorkspace({
     await runAction(async () => {
       const payload = makePayload(form, vendors, originalVendorId);
       const isEditing = editingId !== null;
-       await apiFetch(isEditing ? `${path}/${editingId}` : path, {
+      await apiFetch(isEditing ? `${path}/${editingId}` : path, {
         method: isEditing ? 'PATCH' : 'POST',
         body: JSON.stringify(payload),
       });
@@ -297,9 +294,9 @@ function ServicesWorkspace({
     }, true);
   };
 
-   const deleteService = async (item: Service) => {
+  const deleteService = async (item: Service) => {
     if (!isManager || loading || actionLock.current) return;
-    if (!window.confirm(`Delete "${item.name}"? This cannot be undone.`)) return;
+    if (!(await confirm({ title: `Delete ${item.name}?`, body: 'This cannot be undone.', confirmLabel: 'Delete service' }))) return;
     await runAction(async () => {
       await apiFetch(`${path}/${item.id}`, { method: 'DELETE' });
       if (editingId === item.id) resetForm();
@@ -321,181 +318,181 @@ function ServicesWorkspace({
         description={loading || loadError
           ? (isManager ? 'Manage wedding services and vendor assignments.' : 'View your assigned services.')
           : `${isManager ? 'Total active service cost' : 'Your assigned active service cost'}: ${fmtCurrency(totalCost, currency)}`}
+        actions={isManager && !loadError && (
+          <button type="button" className={btnPrimary} onClick={() => { setError(''); setMessage(''); setFormOpen(true); }}>
+            <Plus className="h-4 w-4" /> Add service
+          </button>
+        )}
       />
 
-       {error && <div role="alert" className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">{error}</div>}
-      {message && <div role="status" className="mb-4 rounded-xl border border-[#d4e5d9] bg-[#eaf4ed] p-3 text-sm text-[#285437]">{message}</div>}
+      {error && !formOpen && <Notice tone="danger">{error}</Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
       {loadError && (
-        <div role="alert" className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">
-          <p>Could not load services: {loadError}</p>
-          <button type="button" className={`${btnSecondary} mt-2`} disabled={busy} onClick={refresh}>Retry</button>
-        </div>
+        <Notice tone="danger">
+          Could not load services: {loadError}{' '}
+          <button type="button" className="underline" disabled={busy} onClick={refresh}>Retry</button>
+        </Notice>
       )}
-
-      {isManager && !loadError && (
-        <form ref={formRef} className="rounded-2xl border border-[#e5dfd5] bg-white p-5" onSubmit={saveService}>
-          <h2 className="mb-4 text-lg font-semibold text-[#22382c]">{editingId === null ? 'Add Service' : 'Edit Service'}</h2>
-          {vendorsError && (
-            <div role="alert" className="mb-4 rounded-xl bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">
-              Could not load vendors: {vendorsError}
-              <button type="button" className={`${btnSecondary} ml-2`} disabled={busy} onClick={refresh}>Retry</button>
-            </div>
-          )}
-          <fieldset disabled={formDisabled} className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <label className="block text-sm text-[#556157]">
-              Category
-              <select className={`${inputCls} mt-1 w-full`} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                {CATEGORIES.map((category) => <option key={category} value={category}>{label(category)}</option>)}
-              </select>
-            </label>
-             <label className="block text-sm text-[#556157]">
-              Service / Decor name *
-              <input className={`${inputCls} mt-1 w-full`} required maxLength={160} placeholder="Service name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </label>
-            <label className="block text-sm text-[#556157] sm:col-span-2">
-              Assign Vendor
-              <select className={`${inputCls} mt-1 w-full`} value={form.vendorUserId} onChange={(e) => {
-                const vendorId = e.target.value;
-                const vendor = vendors.find((entry) => String(entry.id) === vendorId);
-                setForm((previous) => ({
-                  ...previous,
-                  vendorUserId: vendorId,
-                  vendorName: vendor?.full_name ?? previous.vendorName,
-                }));
-              }}>
-                <option value="">No linked account (manual vendor)</option>
-                {form.vendorUserId && !selectedVendor && (
-                  <option value={form.vendorUserId} disabled>Previously assigned vendor (unavailable)</option>
-                )}
-                {vendors.map((vendor) => (
-                  <option key={vendor.id} value={String(vendor.id)}>{vendor.full_name} — {vendor.email}</option>
-                ))}
-              </select>
-              <span className="mt-1 block text-xs text-[#667067]">
-                {vendorsLoading ? 'Loading vendors...' : vendors.length === 0 ? 'Add a vendor to the wedding team first to link an account.' : 'Choose a vendor from this wedding team.'}
-              </span>
-               </label>
-            <label className="block text-sm text-[#556157]">
-              Vendor name
-              <input className={`${inputCls} mt-1 w-full`} maxLength={150} readOnly={Boolean(selectedVendor)} value={selectedVendor?.full_name ?? form.vendorName} onChange={(e) => setForm({ ...form, vendorName: e.target.value })} placeholder="Vendor name" />
-            </label>
-            <label className="block text-sm text-[#556157]">
-              Vendor phone
-              <input className={`${inputCls} mt-1 w-full`} maxLength={40} type="tel" value={form.vendorPhone} onChange={(e) => setForm({ ...form, vendorPhone: e.target.value })} placeholder="Vendor phone" />
-            </label>
-            <label className="block text-sm text-[#556157]">
-              Quantity *
-              <input className={`${inputCls} mt-1 w-full`} type="number" min="1" max="4294967295" step="1" required value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
-            </label>
-            <label className="block text-sm text-[#556157]">
-              Unit cost *
-              <input className={`${inputCls} mt-1 w-full`} type="number" min="0" max="9999999999.99" step="0.01" required value={form.unitCost} onChange={(e) => setForm({ ...form, unitCost: e.target.value })} />
-            </label>
-            <label className="block text-sm text-[#556157]">
-              Status
-              <select className={`${inputCls} mt-1 w-full`} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                {STATUSES.map((status) => <option key={status} value={status}>{label(status)}</option>)}
-              </select>
-            </label>
-            <label className="block text-sm text-[#556157] sm:col-span-1 xl:col-span-3">
-              Notes
-                <textarea rows={2} className={`${inputCls} mt-1 w-full`} placeholder="Optional notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </label>
-            <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-4">
-              <button type="submit" className={btnPrimary} disabled={formDisabled}>
-                {busy ? 'Saving...' : editingId === null ? 'Add Service' : 'Save Changes'}
-              </button>
-              {editingId !== null && (
-                <button type="button" className={btnSecondary} onClick={resetForm}>Cancel</button>
-              )}
-            </div>
-          </fieldset>
-        </form>
-      )}
-
       {!isManager && (
-        <div className="rounded-2xl border border-[#dce5da] bg-[#e7eee6] p-4 text-sm text-[#425a49]">
-          You can view your assigned services and update their status to Booked or Completed where allowed. Other details are managed by the wedding owner.
-        </div>
+        <Notice tone="info">
+          You can move your assigned services to Booked or Completed where allowed. The wedding owner manages everything else.
+        </Notice>
       )}
 
       {!loadError && (
-        <div className="mt-5 overflow-x-auto rounded-2xl border border-[#e5dfd5] bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-              <tr>
-                 <th className="p-3.5">Service</th>
-                <th className="p-3.5">Category</th>
-                <th className="p-3.5">Vendor</th>
-                <th className="p-3.5">Qty × Unit</th>
-                <th className="p-3.5">Total</th>
-                <th className="p-3.5">Status</th>
-                {isManager && <th className="p-3.5">Actions</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#f0ebe2]">
-              {(loading || items.length === 0) && (
+        <Card flush>
+          {loading ? (
+            <p role="status" className="px-5 py-12 text-center text-sm text-muted">Loading services...</p>
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon={Sparkles}
+              title={isManager ? 'No services yet' : 'No services assigned to you yet'}
+              action={isManager && <button type="button" className={btnPrimary} onClick={() => setFormOpen(true)}><Plus className="h-4 w-4" /> Add service</button>}
+            >
+              {isManager ? 'Add the venue, catering, decor and everyone else you are booking.' : 'The wedding owner assigns services to you.'}
+            </EmptyState>
+          ) : (
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <td colSpan={isManager ? 7 : 6} className="p-6 text-center text-[#667067]">
-                    {loading ? 'Loading services...' : isManager ? 'No services added yet.' : 'No services have been assigned to you yet.'}
-                  </td>
+                  <th>Service</th><th>Vendor</th><th className="num">Qty × unit</th><th className="num">Total</th><th>Status</th>
+                  {isManager && <th><span className="sr-only">Actions</span></th>}
                 </tr>
-              )}
-              {!loading && items.map((item) => {
-                const statuses = allowedStatuses(mode, item.status);
-                return (
-                  <tr key={item.id}>
-                    <td className="p-3.5 font-medium text-[#22382c]">
-                      {item.name}
-                      {item.notes && <div className="mt-1 max-w-xs break-words whitespace-pre-wrap text-xs font-normal text-[#667067]">{item.notes}</div>}
-                    </td>
-                    <td className="p-3.5"><Badge tone="gold">{label(item.category)}</Badge></td>
-                    <td className="p-3.5">
-                      {item.vendor_name || '—'}
-                      {item.vendor_phone && <div className="text-xs text-[#667067]">{item.vendor_phone}</div>}
-                      {isManager && <div className="mt-1 text-xs text-[#667067]">
-                        {item.vendor_user_id == null ? 'Manual / unassigned' : vendorsLoading || vendorsError
-                          ? 'Linked account'
-                          : vendors.some((vendor) => String(vendor.id) === String(item.vendor_user_id)) ? 'Linked account' : 'Linked vendor unavailable'}
-                      </div>}
-                    </td>
-                    <td className="p-3.5">{item.quantity} × {fmtCurrency(Number(item.unit_cost), currency)}</td>
-                    <td className="p-3.5 font-medium">{fmtCurrency(Number(item.total_cost), currency)}</td>
-                    <td className="p-3.5">
-                      {statuses.length > 1 ? (
-                        <select
-                          aria-label={`Status for ${item.name}`}
-                          className="rounded-lg border border-[#d8d2c7] bg-white px-2 py-1 text-xs disabled:opacity-60"
-                          value={item.status}
-                          disabled={busy || loading}
-                          onChange={(e) => void updateStatus(item, e.target.value)}
-                        >
-                          {statuses.map((status) => <option key={status} value={status}>{label(status)}</option>)}
-                        </select>
-                      ) : <Badge tone={item.status === 'completed' ? 'success' : 'gold'}>{label(item.status)}</Badge>}
-                    </td>
-                    {isManager && (
-                      <td className="p-3.5">
-                        <div className="flex items-center gap-2">
-                          <button type="button" className={btnSecondary} disabled={formDisabled} onClick={() => startEdit(item)} aria-label={`Edit ${item.name}`}>
-                            <Pencil className="h-3.5 w-3.5" /> Edit
-                          </button>
-                          <button type="button" className={btnDanger} disabled={busy || loading} onClick={() => void deleteService(item)} aria-label={`Delete ${item.name}`}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const statuses = allowedStatuses(mode, item.status);
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <p className="font-medium">{item.name}</p>
+                        <p className="text-[13px] text-muted">{label(item.category)}</p>
+                        {item.notes && <p className="mt-1 max-w-xs whitespace-pre-wrap break-words text-[13px] text-muted">{item.notes}</p>}
+                      </td>
+                      <td data-label="Vendor">
+                        <div className="min-w-0">
+                          {item.vendor_name || '—'}
+                          {item.vendor_phone && <p className="text-[13px] text-muted">{item.vendor_phone}</p>}
+                          {isManager && (
+                            <p className="text-[13px] text-muted">
+                              {item.vendor_user_id == null ? 'No linked account' : vendorsLoading || vendorsError
+                                ? 'Linked account'
+                                : vendors.some((vendor) => String(vendor.id) === String(item.vendor_user_id)) ? 'Linked account' : 'Linked vendor unavailable'}
+                            </p>
+                          )}
                         </div>
                       </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      <td data-label="Qty × unit" className="num">{item.quantity} × {fmtCurrency(Number(item.unit_cost), currency)}</td>
+                      <td data-label="Total" className="num font-medium">{fmtCurrency(Number(item.total_cost), currency)}</td>
+                      <td data-label="Status">
+                        <span>
+                          {statuses.length > 1 ? (
+                            <select
+                              aria-label={`Status for ${item.name}`}
+                              className="select-sm"
+                              value={item.status}
+                              disabled={busy || loading}
+                              onChange={(e) => void updateStatus(item, e.target.value)}
+                            >
+                              {statuses.map((status) => <option key={status} value={status}>{label(status)}</option>)}
+                            </select>
+                          ) : <Badge tone={item.status === 'completed' ? 'success' : 'neutral'}>{label(item.status)}</Badge>}
+                        </span>
+                      </td>
+                      {isManager && (
+                        <td>
+                          <div className="flex gap-1 sm:justify-end">
+                            <button type="button" className={btnGhost} disabled={busy || loading} onClick={() => startEdit(item)} aria-label={`Edit ${item.name}`} title="Edit">
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button type="button" className={btnDanger} disabled={busy || loading} onClick={() => void deleteService(item)} aria-label={`Delete ${item.name}`} title="Delete">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+
+      {isManager && (
+        <Drawer open={formOpen} onClose={closeForm} title={editingId === null ? 'Add service' : 'Edit service'} error={error}>
+          {vendorsError && (
+            <Notice tone="danger">
+              Could not load vendors: {vendorsError}{' '}
+              <button type="button" className="underline" disabled={busy} onClick={refresh}>Retry</button>
+            </Notice>
+          )}
+          <form onSubmit={saveService}>
+            <fieldset disabled={formDisabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <Field label="Service or decor name *" className="sm:col-span-2">
+                <input className={inputCls} required maxLength={160} placeholder="Stage flowers" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </Field>
+              <Field label="Category">
+                <select className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                  {CATEGORIES.map((category) => <option key={category} value={category}>{label(category)}</option>)}
+                </select>
+              </Field>
+              <Field label="Status">
+                <select className={inputCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                  {STATUSES.map((status) => <option key={status} value={status}>{label(status)}</option>)}
+                </select>
+              </Field>
+              <Field label="Quantity *">
+                <input className={inputCls} type="number" min="1" max="4294967295" step="1" required value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
+              </Field>
+              <Field label={`Unit cost (${currency || 'USD'}) *`}>
+                <input className={inputCls} type="number" min="0" max="9999999999.99" step="0.01" required value={form.unitCost} onChange={(e) => setForm({ ...form, unitCost: e.target.value })} />
+              </Field>
+              <Field
+                label="Vendor account"
+                className="sm:col-span-2"
+                hint={vendorsLoading ? 'Loading vendors...' : vendors.length === 0
+                  ? 'To link an account, first add the vendor to the team on the Weddings page.'
+                  : 'Linked vendors can see this service and update its status.'}
+              >
+                <select className={inputCls} value={form.vendorUserId} onChange={(e) => {
+                  const vendorId = e.target.value;
+                  const vendor = vendors.find((entry) => String(entry.id) === vendorId);
+                  setForm((previous) => ({
+                    ...previous,
+                    vendorUserId: vendorId,
+                    vendorName: vendor?.full_name ?? previous.vendorName,
+                  }));
+                }}>
+                  <option value="">No linked account</option>
+                  {form.vendorUserId && !selectedVendor && (
+                    <option value={form.vendorUserId} disabled>Previously assigned vendor (unavailable)</option>
+                  )}
+                  {vendors.map((vendor) => (
+                    <option key={vendor.id} value={String(vendor.id)}>{vendor.full_name} — {vendor.email}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Vendor name">
+                <input className={inputCls} maxLength={150} readOnly={Boolean(selectedVendor)} value={selectedVendor?.full_name ?? form.vendorName} onChange={(e) => setForm({ ...form, vendorName: e.target.value })} />
+              </Field>
+              <Field label="Vendor phone">
+                <input className={inputCls} maxLength={40} type="tel" value={form.vendorPhone} onChange={(e) => setForm({ ...form, vendorPhone: e.target.value })} />
+              </Field>
+              <Field label="Notes" className="sm:col-span-2">
+                <textarea rows={3} className={inputCls} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+              </Field>
+              <div className="mt-2 flex gap-2 sm:col-span-2">
+                <button type="submit" className={btnPrimary} disabled={formDisabled}>
+                  {busy ? 'Saving...' : editingId === null ? 'Add service' : 'Save changes'}
+                </button>
+                <button type="button" className={btnSecondary} onClick={closeForm}>Cancel</button>
+              </div>
+            </fieldset>
+          </form>
+        </Drawer>
       )}
     </div>
   );
 }
-
-
-              

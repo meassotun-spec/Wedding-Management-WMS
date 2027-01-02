@@ -1,20 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, QrCode, Send, Trash2 } from 'lucide-react';
+import { Gift, QrCode, Send, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, fmtCurrency } from '@/lib/api';
-import { Badge, EmptyWeddingState, PageHeader, btnDanger, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
+import { apiFetch, errorMessage, fmtCurrency, humanize } from '@/lib/api';
+import {
+  AccessDenied, Badge, Card, EmptyState, EmptyWeddingState, Field, LoadingState, Notice, PageHeader,
+  btnDanger, btnPrimary, btnSecondary, inputCls, useConfirm,
+} from '@/components/ui';
 
 const BLANK_FORM = { giverName: '', guestId: '' as string | number, amount: '', currency: 'USD', method: 'khqr', note: '' };
 
 function hasGiftPermission(role: string, accessRole?: string): boolean {
   return role === 'admin' ||
     ((role === 'couple' || role === 'agency') && accessRole === 'owner');
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
 }
 
 function confirmedTotals(items: any[], defaultCurrency: 'USD' | 'KHR') {
@@ -27,28 +26,20 @@ function confirmedTotals(items: any[], defaultCurrency: 'USD' | 'KHR') {
     if (!Number.isFinite(amount)) continue;
     totals[currency] = (totals[currency] ?? 0) + amount;
   }
-   if (!Object.keys(totals).length) totals[defaultCurrency] = 0;
+  if (!Object.keys(totals).length) totals[defaultCurrency] = 0;
   return totals;
-}
-
-function ErrorNotice({ message }: { message: string }) {
-  return (
-    <div role="alert" className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">
-      {message}
-    </div>
-  );
 }
 
 export default function GiftsPage() {
   const { user, weddings, activeWeddingId, activeWedding } = useAuth();
   const selectedWedding = weddings.find((w) => String(w.id) === String(activeWeddingId));
 
-  if (!user) return <div role="status" className="p-6 text-[#667067]">Loading account...</div>;
+  if (!user) return <LoadingState label="Loading account..." />;
 
   const managerRole = user.role === 'admin' || user.role === 'couple' || user.role === 'agency';
   if (!activeWeddingId && managerRole) return <EmptyWeddingState />;
 
-   const allowed = Boolean(activeWeddingId) &&
+  const allowed = Boolean(activeWeddingId) &&
     hasGiftPermission(user.role, selectedWedding?.access_role);
 
   if (!allowed) {
@@ -59,18 +50,13 @@ export default function GiftsPage() {
           title="Gifts, Payment QR & Telegram Alerts"
           description="Manage wedding gifts and payment records."
         />
-        <div role="alert" className="rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-8 text-center text-[#8e2920]">
-          <AlertTriangle className="mx-auto mb-3 h-7 w-7" />
-          <h2 className="mb-2 text-xl font-semibold">Access Denied</h2>
-          <p>You do not have permission to access gifts and payments.</p>
-          <p className="mt-1 text-sm">Only the wedding owner or admin can access this page.</p>
-        </div>
+        <AccessDenied>Only the wedding owner or admin can see gifts and payments.</AccessDenied>
       </div>
     );
   }
 
   return (
-     <GiftsWorkspace
+    <GiftsWorkspace
       key={`${user.id}:${user.role}:${activeWeddingId}`}
       weddingId={String(activeWeddingId)}
       defaultCurrency={activeWedding?.currency === 'KHR' ? 'KHR' : 'USD'}
@@ -95,6 +81,7 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [revision, setRevision] = useState(0);
+  const confirm = useConfirm();
 
   function reload() {
     setRevision((n) => n + 1);
@@ -182,12 +169,11 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
           description="Manage wedding gifts and payment records."
         />
         {loading ? (
-          <div role="status" className="rounded-2xl border border-[#e5dfd5] bg-white p-6 text-center text-[#667067]">Loading gift records...</div>
+          <LoadingState label="Loading gift records..." />
         ) : (
-          <div>
-            <ErrorNotice message={loadError || 'Unable to load gifts.'} />
-            <button type="button" className={btnPrimary} onClick={reload}>Try Again</button>
-          </div>
+          <Notice tone="danger">
+            {loadError || 'Unable to load gifts.'} <button type="button" className="underline" onClick={reload}>Try again</button>
+          </Notice>
         )}
       </div>
     );
@@ -199,12 +185,85 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
     .map((currency) => fmtCurrency(totals[currency] ?? 0, currency))
     .join(' / ');
 
+  const saveGift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runAction(async () => {
+      const amount = Number(form.amount);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid positive amount.');
+      const res = await apiFetch<any>(`/weddings/${weddingId}/gifts`, {
+        method: 'POST',
+        body: JSON.stringify({
+          giverName: form.giverName,
+          guestId: form.guestId ? Number(form.guestId) : null,
+          amount,
+          currency: form.currency,
+          method: form.method,
+          note: form.note || undefined,
+        }),
+      });
+      setMsg(`Gift saved. Telegram status: ${res.telegram?.status}.`);
+      setForm({ ...BLANK_FORM, currency: defaultCurrency });
+      setSuggestions([]);
+      reload();
+    });
+  };
+
+  const generateQr = () => runAction(async () => {
+    const amount = Number(form.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid positive amount to generate a demo payment QR.');
+    const qr = await apiFetch(`/weddings/${weddingId}/payments/qr`, {
+      method: 'POST',
+      body: JSON.stringify({
+        giverName: form.giverName || 'Guest',
+        amount,
+        currency: form.currency,
+        note: form.note,
+      }),
+    });
+    setQrResult(qr);
+    setQrConfirmed(false);
+  });
+
+  const confirmDemoPayment = async () => {
+    if (!(await confirm({
+      title: 'Confirm this demo payment?',
+      body: 'It is recorded as a gift. No real money will be transferred.',
+      confirmLabel: 'Confirm demo payment',
+      danger: false,
+    }))) return;
+    await runAction(async () => {
+      const result = await apiFetch<any>(`/weddings/${weddingId}/payments/demo-confirm`, {
+        method: 'POST',
+        body: JSON.stringify({ externalRef: qrResult.externalRef }),
+      });
+      if (result?.status !== 'paid' || result?.demoMode !== true) {
+        throw new Error('Demo payment was not confirmed.');
+      }
+      setQrConfirmed(true);
+      setMsg('Demo payment confirmed. No real money was transferred.');
+      reload();
+    });
+  };
+
+  const removeGift = async (g: any) => {
+    if (!(await confirm({
+      title: `Delete the gift from ${g.giver_name}?`,
+      body: `${fmtCurrency(g.amount, g.currency)} will be removed from your totals. This cannot be undone.`,
+      confirmLabel: 'Delete gift',
+    }))) return;
+    await runAction(async () => {
+      await apiFetch(`/weddings/${weddingId}/gifts/${g.id}`, { method: 'DELETE' });
+      setMsg('Gift removed.');
+      reload();
+    });
+  };
+
   return (
-     <div>
+    <div>
       <PageHeader
         eyebrow="Scope #8"
         title="Gifts, Payment QR & Telegram Alerts"
-        description={`Confirmed recorded total (includes demo gifts): ${confirmedLabel} · Auto-suggests guests from your guest list.`}
+        description={`Confirmed total, including demo gifts: ${confirmedLabel}`}
         actions={
           <button
             type="button"
@@ -216,227 +275,166 @@ function GiftsWorkspace({ weddingId, defaultCurrency }: { weddingId: string; def
               reload();
             })}
           >
-            <Send className="h-4 w-4" /> Test Telegram Bot
+            <Send className="h-4 w-4" /> Test Telegram bot
           </button>
         }
       />
 
-      {error && <ErrorNotice message={error} />}
-      {msg && <div className="mb-4 rounded-xl border border-[#cde0d0] bg-[#e9f3ea] p-3 text-sm text-[#285437]">{msg}</div>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {msg && <Notice tone="success">{msg}</Notice>}
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <form
-          className="rounded-2xl border border-[#e5dfd5] bg-white p-5 lg:col-span-7"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            await runAction(async () => {
-              const amount = Number(form.amount);
-              if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid positive amount.');
-              const res = await apiFetch<any>(`/weddings/${weddingId}/gifts`, {
-                method: 'POST',
-                body: JSON.stringify({
-                  giverName: form.giverName,
-                  guestId: form.guestId ? Number(form.guestId) : null,
-                  amount,
-                  currency: form.currency,
-                  method: form.method,
-                  note: form.note || undefined,
-                }),
-              });
-              setMsg(`Gift saved! Telegram status: ${res.telegram?.status}`);
-              setForm({ ...BLANK_FORM, currency: defaultCurrency });
-              setSuggestions([]);
-              reload();
-            });
-          }}
-        >
-          <h2 className="font-serif-display text-xl text-[#22382c]">Record Gift (Auto-Suggest Guest)</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="relative sm:col-span-2">
-              <input
-                className={inputCls}
-                required
-                 placeholder="Type guest name for auto-suggestion *"
-                value={form.giverName}
-                onChange={(e) => {
-                  setSuggestions([]);
-                  setForm({ ...form, giverName: e.target.value, guestId: '' });
-                }}
-              />
-              {suggestions.length > 0 && (
-                <div className="absolute z-10 mt-1 w-full rounded-xl border border-[#d8d2c7] bg-white shadow-lg">
-                  {suggestions.map((s) => (
-                    <button
-                      type="button"
-                      key={s.id}
-                      onClick={() => {
-                        setForm({ ...form, giverName: s.full_name, guestId: s.id });
-                        setSuggestions([]);
-                      }}
-                      className="flex w-full items-center justify-between px-3.5 py-2 text-left text-sm hover:bg-[#f2eee7] cursor-pointer"
-                    >
-                      <span>{s.full_name}</span>
-                      <span className="text-xs text-[#667067]">{s.side} · {s.phone || 'no phone'}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card title="Record a gift" description="Guests from your list are suggested as you type." className="!overflow-visible lg:col-span-7">
+          <form onSubmit={saveGift}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="relative sm:col-span-2">
+                <Field label="Giver name *">
+                  <input
+                    className={inputCls}
+                    required
+                    autoComplete="off"
+                    value={form.giverName}
+                    onChange={(e) => {
+                      setSuggestions([]);
+                      setForm({ ...form, giverName: e.target.value, guestId: '' });
+                    }}
+                  />
+                </Field>
+                {suggestions.length > 0 && (
+                  <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-float">
+                    {suggestions.map((s) => (
+                      <button
+                        type="button"
+                        key={s.id}
+                        onClick={() => {
+                          setForm({ ...form, giverName: s.full_name, guestId: s.id });
+                          setSuggestions([]);
+                        }}
+                        className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-sm hover:bg-sunken"
+                      >
+                        <span className="font-medium">{s.full_name}</span>
+                        <span className="text-[13px] text-muted">{humanize(s.side)} · {s.phone || 'no phone'}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <Field label="Amount *">
+                <input className={inputCls} type="number" min="0.01" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              </Field>
+              <Field label="Currency">
+                <select className={inputCls} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
+                  <option value="USD">USD ($)</option>
+                  <option value="KHR">KHR (៛)</option>
+                </select>
+              </Field>
+              <Field label="Method">
+                <select className={inputCls} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
+                  <option value="khqr">KHQR</option>
+                  <option value="cash">Cash</option>
+                  <option value="bank_transfer">Bank transfer</option>
+                  <option value="card">Card</option>
+                </select>
+              </Field>
+              <Field label="Note">
+                <input className={inputCls} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+              </Field>
             </div>
-            <input className={inputCls} type="number" min="0.01" step="0.01" required placeholder="Amount *" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-            <select className={inputCls} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-              <option value="USD">USD</option>
-              <option value="KHR">KHR</option>
-            </select>
-            <select className={inputCls} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
-              <option value="khqr">KHQR</option>
-              <option value="cash">Cash</option>
-              <option value="bank_transfer">Bank Transfer</option>
-              <option value="card">Card</option>
-            </select>
-            <input className={inputCls} placeholder="Note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button disabled={busy} type="submit" className={btnPrimary}>Save Gift &amp; Notify Telegram</button>
-            <button
-              type="button"
-              className={btnSecondary}
-              disabled={busy}
-              onClick={() => runAction(async () => {
-                const amount = Number(form.amount);
-                if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid positive amount to generate a demo payment QR.');
-                const qr = await apiFetch(`/weddings/${weddingId}/payments/qr`, {
-                  method: 'POST',
-                  body: JSON.stringify({
-                    giverName: form.giverName || 'Guest',
-                    amount,
-                    currency: form.currency,
-                    note: form.note,
-                  }),
-                });
-                setQrResult(qr);
-                setQrConfirmed(false);
-              })}
-            >
-              <QrCode className="h-4 w-4" /> Generate Demo Payment QR
-            </button>
-          </div>
-        </form>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button disabled={busy} type="submit" className={btnPrimary}>Save gift &amp; notify Telegram</button>
+              <button type="button" className={btnSecondary} disabled={busy} onClick={generateQr}>
+                <QrCode className="h-4 w-4" /> Generate demo QR
+              </button>
+            </div>
+          </form>
+        </Card>
 
-        <div className="rounded-2xl border border-[#d6e0d0] bg-[#e6ece2] p-5 text-center lg:col-span-5">
-          <h2 className="font-serif-display text-xl text-[#22382c]">Demo KHQR Payment Card</h2>
+        <section className="flex flex-col items-center justify-center rounded-2xl bg-brand-deep p-6 text-center text-white lg:col-span-5">
+          <h2 className="font-semibold">Demo KHQR payment</h2>
           {!qrResult ? (
-            <p className="mt-8 text-sm text-[#556157]">
-              Enter an amount and click <strong>Generate Demo Payment QR</strong> to preview the QR payload (demo mode — no live bank integration).
-            </p>
-          ) : (
-            <div className="mt-3">
-              <img src={qrResult.image} alt="Demo payment QR (not a bank payment)" className="mx-auto h-48 w-48 rounded-2xl border bg-white p-2" />
-              <p className="mt-2 font-medium text-[#22382c]">
-                {fmtCurrency(qrResult.amount, qrResult.currency)} · {qrResult.externalRef}
+            <>
+              <div className="my-5 flex h-36 w-36 items-center justify-center rounded-2xl border-2 border-dashed border-white/35">
+                <QrCode className="h-12 w-12 text-white/60" aria-hidden="true" />
+              </div>
+              <p className="max-w-xs text-sm text-white/80">
+                Enter an amount, then generate a QR to preview the payment. Demo only, with no live bank connection.
               </p>
-                <p className="mt-1 text-xs text-[#5d685f]">Simulation only — no money is transferred or bank-verified.</p>
+            </>
+          ) : (
+            <>
+              <img src={qrResult.image} alt="Demo payment QR (not a bank payment)" className="mt-4 h-48 w-48 rounded-2xl bg-white p-2" />
+              <p className="mt-4 text-2xl font-semibold">{fmtCurrency(qrResult.amount, qrResult.currency)}</p>
+              <p className="break-all font-mono text-[13px] text-white/80">{qrResult.externalRef}</p>
+              <p className="mt-2 text-sm text-white/80">Simulation only. No money is transferred or bank-verified.</p>
               {qrConfirmed ? (
-                <div className="mt-3"><Badge tone="success">Demo payment confirmed</Badge></div>
+                <div className="mt-4"><Badge tone="success">Demo payment confirmed</Badge></div>
               ) : qrResult.demoMode === true && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={`${btnPrimary} mt-3`}
-                  onClick={() => {
-                    if (!window.confirm('Confirm this demo payment? No real money will be transferred.')) return;
-                    void runAction(async () => {
-                      const result = await apiFetch<any>(`/weddings/${weddingId}/payments/demo-confirm`, {
-                        method: 'POST',
-                        body: JSON.stringify({ externalRef: qrResult.externalRef }),
-                      });
-                      if (result?.status !== 'paid' || result?.demoMode !== true) {
-                        throw new Error('Demo payment was not confirmed.');
-                      }
-                      setQrConfirmed(true);
-                      setMsg('Demo payment confirmed. No real money was transferred.');
-                      reload();
-                    });
-                  }}
-                >
-                  Confirm Demo Payment
+                <button type="button" disabled={busy} className={`${btnSecondary} mt-4 border-transparent`} onClick={confirmDemoPayment}>
+                  Confirm demo payment
                 </button>
               )}
-            </div>
-              )}
-        </div>
+            </>
+          )}
+        </section>
       </div>
 
-      {/* Gifts Table + Telegram Log */}
-      <div className="mt-6 grid gap-5 lg:grid-cols-12">
-        <div className="overflow-x-auto rounded-2xl border border-[#e5dfd5] bg-white lg:col-span-8">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-              <tr>
-                <th className="p-3.5">Giver</th>
-                <th className="p-3.5">Amount</th>
-                <th className="p-3.5">Method</th>
-                <th className="p-3.5">Ref</th>
-                <th className="p-3.5">Telegram</th>
-                <th className="p-3.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#f0ebe2]">
-              {!giftsData.items?.length && <tr><td colSpan={6} className="p-6 text-center text-[#667067]">No gifts recorded yet.</td></tr>}
-              {giftsData.items?.map((g: any) => (
-                <tr key={g.id}>
-                  <td className="p-3.5 font-medium text-[#22382c]">
-                    {g.giver_name}
-                    {typeof g.note === 'string' && g.note.startsWith('Demo QR payment (not bank verified)') && (
-                      <div className="mt-1"><Badge tone="warning">Demo</Badge></div>
-                    )}
-                  </td>
-                   <td className="p-3.5 font-semibold">{fmtCurrency(g.amount, g.currency)}</td>
-                  <td className="p-3.5 uppercase text-xs">{g.method}</td>
-                  <td className="p-3.5 font-mono text-xs">{g.payment_ref}</td>
-                  <td className="p-3.5"><Badge tone={g.telegram_notified ? 'success' : 'neutral'}>{g.telegram_notified ? 'sent' : 'logged'}</Badge></td>
-                  <td className="p-3.5">
-                    <button
-                      type="button"
-                      aria-label={`Delete gift from ${g.giver_name}`}
-                      disabled={busy}
-                      className={btnDanger}
-                      onClick={() => {
-                        if (!window.confirm('Delete this gift record?')) return;
-                        void runAction(async () => {
-                          await apiFetch(`/weddings/${weddingId}/gifts/${g.id}`, { method: 'DELETE' });
-                          setMsg('Gift removed.');
-                          reload();
-                        });
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-12">
+        <Card flush title="Gift records" className="xl:col-span-8">
+          {!giftsData.items?.length ? (
+            <EmptyState icon={Gift} title="No gifts recorded yet">Gifts you save or confirm by demo QR will be listed here.</EmptyState>
+          ) : (
+            <table className="data-table">
+              <thead>
+                <tr><th>Giver</th><th className="num">Amount</th><th>Method</th><th>Telegram</th><th><span className="sr-only">Actions</span></th></tr>
+              </thead>
+              <tbody>
+                {giftsData.items.map((g: any) => (
+                  <tr key={g.id}>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-2 font-medium">
+                        {g.giver_name}
+                        {typeof g.note === 'string' && g.note.startsWith('Demo QR payment (not bank verified)') && <Badge tone="warning">Demo</Badge>}
+                      </div>
+                      {g.payment_ref && <p className="break-all font-mono text-[13px] text-muted">{g.payment_ref}</p>}
+                    </td>
+                    <td data-label="Amount" className="num font-medium">{fmtCurrency(g.amount, g.currency)}</td>
+                    <td data-label="Method">{humanize(g.method)}</td>
+                    <td data-label="Telegram"><span><Badge tone={g.telegram_notified ? 'success' : 'neutral'}>{g.telegram_notified ? 'Sent' : 'Logged'}</Badge></span></td>
+                    <td>
+                      <div className="flex sm:justify-end">
+                        <button type="button" aria-label={`Delete gift from ${g.giver_name}`} title="Delete" disabled={busy} className={btnDanger} onClick={() => void removeGift(g)}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
 
-        <div className="rounded-2xl border border-[#e5dfd5] bg-white p-5 lg:col-span-4">
-          <h3 className="font-serif-display text-xl text-[#22382c]">Telegram Delivery Logs</h3>
-          <ul className="mt-3 space-y-2 text-xs">
-            {logsLoading && <li className="text-[#667067]">Loading Telegram logs...</li>}
-            {logsError && <li role="alert" className="text-[#8e2920]">{logsError}</li>}
-            {!logsLoading && !logsError && tgLogs.length === 0 && <li className="text-[#667067]">No Telegram events yet.</li>}
-            {tgLogs.map((l) => (
-              <li key={l.id} className="rounded-xl bg-[#f7f4ef] p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold uppercase text-[#22382c]">{l.event_type}</span>
-                  <Badge tone={l.delivery_status === 'sent' ? 'success' : l.delivery_status === 'failed' ? 'danger' : 'warning'}>
-                    {l.delivery_status}
-                  </Badge>
-                </div>
-                <p className="mt-1 line-clamp-2 text-[#556157]">{l.error_message || l.message}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Card flush title="Telegram delivery log" className="xl:col-span-4">
+          {logsLoading ? (
+            <p role="status" className="px-5 pb-5 text-sm text-muted">Loading Telegram logs...</p>
+          ) : logsError ? (
+            <p role="alert" className="px-5 pb-5 text-sm text-danger">{logsError}</p>
+          ) : tgLogs.length === 0 ? (
+            <p className="px-5 pb-5 text-sm text-muted">No Telegram messages yet.</p>
+          ) : (
+            <ul className="max-h-[28rem] divide-y divide-line overflow-y-auto border-t border-line">
+              {tgLogs.map((l) => (
+                <li key={l.id} className="px-5 py-3.5 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-medium">{humanize(l.event_type)}</span>
+                    <Badge tone={l.delivery_status === 'sent' ? 'success' : l.delivery_status === 'failed' ? 'danger' : 'warning'}>{l.delivery_status}</Badge>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[13px] text-muted [overflow-wrap:anywhere]">{l.error_message || l.message}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
     </div>
   );

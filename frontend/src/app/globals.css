@@ -1,34 +1,212 @@
 @import "tailwindcss";
 
-:root {
-  --bg-cream: #f7f4ef;
-  --surface: #ffffff;
-  --ink: #2c352f;
-  --sage-deep: #22382c;
-  --sage: #45634f;
-  --sage-soft: #e6ece2;
-  --gold: #c4ad82;
-  --border: #e5dfd5;
+/* Kantumruy Pro (SIL OFL, see fonts/OFL.txt). One family for Latin and Khmer. */
+@font-face {
+  font-family: 'Kantumruy Pro';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('./fonts/kantumruy-khmer.woff2') format('woff2');
+  unicode-range: U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: 'Kantumruy Pro';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('./fonts/kantumruy-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Kantumruy Pro';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('./fonts/kantumruy-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-200B, U+200E-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-html,
-body {
-  background-color: var(--bg-cream);
-  color: var(--ink);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+/* Design tokens. Change a colour here and every page follows. */
+@theme {
+  --font-sans: 'Kantumruy Pro', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --color-canvas: #f6f8f7;
+  --color-surface: #ffffff;
+  --color-sunken: #f1f4f2;
+  --color-ink: #13211c;
+  --color-muted: #586660;
+  --color-line: #e2e8e5;
+  --color-line-strong: #c9d3ce;
+
+  --color-brand: #17624e;
+  --color-brand-strong: #104a3a;
+  --color-brand-deep: #0c3329;
+  --color-brand-soft: #e5f2ed;
+
+  --color-blush: #fbe3dd;
+  --color-blush-strong: #a63f27;
+
+  --color-success: #1b6a43;
+  --color-success-soft: #e2f4e9;
+  --color-warning: #855400;
+  --color-warning-soft: #fdf1d3;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdeae8;
+
+  /* Chart marks (always shown next to a text label) */
+  --color-mark-yes: #0b8a63;
+  --color-mark-pending: #e0a526;
+  --color-mark-no: #c9493f;
+
+  --shadow-card: 0 1px 2px rgb(19 33 28 / 0.05);
+  --shadow-float: 0 24px 60px -16px rgb(12 51 41 / 0.28);
 }
 
-.font-serif-display {
-  font-family: Georgia, "Times New Roman", serif;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 88px;
+  }
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  button:not(:disabled),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  .control {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.625rem;
+    background-color: var(--color-surface);
+    padding: 0.5rem 0.75rem;
+    color: var(--color-ink);
+    font-size: 1rem;
+    line-height: 1.5;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  @media (min-width: 640px) {
+    .control { font-size: 0.875rem; }
+  }
+  .control::placeholder { color: #7d8a84; }
+  .control:hover:not(:disabled) { border-color: #9fb0a8; }
+  .control:focus {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px rgb(23 98 78 / 0.16);
+  }
+  .control:disabled, .control:read-only:not(select):not([type='file']) { background-color: var(--color-sunken); }
+  select.control, .select-sm {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23586660' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    padding-right: 2.125rem;
+    text-overflow: ellipsis;
+  }
+  .select-sm {
+    min-height: 2.25rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.5rem;
+    background-color: var(--color-surface);
+    padding-block: 0.25rem;
+    padding-left: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .select-sm:disabled { opacity: 0.6; }
+
+  /* Tables become stacked cards on phones; td[data-label] supplies the heading. */
+  .data-table { width: 100%; text-align: left; font-size: 0.875rem; }
+  .data-table th {
+    border-bottom: 1px solid var(--color-line);
+    padding: 0.75rem 1.25rem;
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .data-table td { padding: 0.875rem 1.25rem; vertical-align: middle; }
+  .data-table tbody tr + tr td { border-top: 1px solid var(--color-line); }
+  .data-table tbody tr:hover td { background-color: #fafcfb; }
+  .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 639px) {
+    .data-table, .data-table tbody { display: block; }
+    .data-table thead { display: none; }
+    .data-table tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem 1rem;
+      padding: 1rem;
+    }
+    .data-table tbody tr + tr { border-top: 1px solid var(--color-line); }
+    .data-table tbody tr + tr td { border-top: 0; }
+    .data-table td, .data-table .num { display: block; padding: 0; text-align: left; }
+    .data-table td:not([data-label]) { grid-column: 1 / -1; }
+    .data-table td[data-label]::before {
+      display: block;
+      margin-bottom: 0.125rem;
+      content: attr(data-label);
+      color: var(--color-muted);
+      font-size: 0.8125rem;
+      font-weight: 400;
+    }
+  }
+
+  /* Native dialogs: focus trap, Escape and top layer come from the browser. */
+  .drawer, .modal {
+    max-width: none;
+    max-height: none;
+    border: 0;
+    background: var(--color-surface);
+    padding: 0;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-float);
+  }
+  .drawer {
+    margin: 0 0 0 auto;
+    width: min(100vw, 32rem);
+    height: 100dvh;
+  }
+  .modal {
+    margin: auto;
+    width: min(calc(100vw - 2rem), 26rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    border-radius: 1.25rem;
+  }
+  .drawer::backdrop, .modal::backdrop { background: rgb(12 30 24 / 0.5); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .drawer[open] { animation: drawer-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .modal[open] { animation: modal-in 0.16s ease-out; }
+  }
+}
+
+@keyframes drawer-in { from { transform: translateX(2.5rem); opacity: 0; } }
+@keyframes modal-in { from { transform: scale(0.97); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 @media print {
-  aside,
-  .no-print {
-    display: none !important;
-  }
-  main {
-    padding: 0 !important;
-    width: 100% !important;
-  }
+  aside, .no-print { display: none !important; }
+  body { background: #fff; }
+  main { padding: 0 !important; width: 100% !important; max-width: none !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

@@ -1,93 +1,133 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Armchair, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch } from '@/lib/api';
-import { Badge, EmptyWeddingState, PageHeader, btnDanger, btnPrimary, inputCls } from '@/components/ui';
+import { useAction, useApi } from '@/components/use-api';
+import { apiFetch, humanize } from '@/lib/api';
+import {
+  Badge, Card, Drawer, EmptyState, EmptyWeddingState, Field, LoadingState, Meter, Notice, PageHeader,
+  btnDanger, btnPrimary, btnSecondary, inputCls, useConfirm,
+} from '@/components/ui';
+
+const BLANK = { name: '', zone: 'Main Hall', mealType: 'Khmer Set', capacity: '10', status: 'available' };
 
 export default function TablesPage() {
   const { activeWeddingId } = useAuth();
-  const [tables, setTables] = useState<any[]>([]);
-  const [form, setForm] = useState({ name: '', zone: 'Main Hall', mealType: 'Khmer Set', capacity: '10', status: 'available' });
-
-  const load = useCallback(async () => {
-    if (!activeWeddingId) return;
-    setTables(await apiFetch(`/weddings/${activeWeddingId}/tables`));
-  }, [activeWeddingId]);
-
-  useEffect(() => {
-    load().catch(() => {});
-  }, [load]);
+  const path = activeWeddingId ? `/weddings/${activeWeddingId}/tables` : null;
+  const { data: tables, error: loadError, loading, reload } = useApi<any[]>(path);
+  const { busy, error, message, run, clear } = useAction();
+  const confirm = useConfirm();
+  const [form, setForm] = useState(BLANK);
+  const [open, setOpen] = useState(false);
 
   if (!activeWeddingId) return <EmptyWeddingState />;
+
+  const seated = (tables ?? []).reduce((sum, t) => sum + Number(t.seated_count || 0), 0);
+  const capacity = (tables ?? []).reduce((sum, t) => sum + Number(t.capacity || 0), 0);
+
+  const addTable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await run(async () => {
+      await apiFetch(path!, {
+        method: 'POST',
+        body: JSON.stringify({ ...form, capacity: Number(form.capacity) || 10 }),
+      });
+      return `${form.name} added.`;
+    });
+    if (!ok) return;
+    setForm(BLANK);
+    setOpen(false);
+    reload();
+  };
+
+  const removeTable = async (t: any) => {
+    if (!(await confirm({
+      title: `Remove ${t.name}?`,
+      body: Number(t.seated_count) > 0 ? `${t.seated_count} guests are seated here and will need a new table.` : 'This cannot be undone.',
+      confirmLabel: 'Remove table',
+    }))) return;
+    if (await run(async () => {
+      await apiFetch(`${path}/${t.id}`, { method: 'DELETE' });
+      return `${t.name} removed.`;
+    })) reload();
+  };
+
+  const addButton = (
+    <button type="button" className={btnPrimary} onClick={() => { clear(); setOpen(true); }}>
+      <Plus className="h-4 w-4" /> Add table
+    </button>
+  );
 
   return (
     <div>
       <PageHeader
-        eyebrow="Seating Plan"
-        title="Tables & Meal Management"
-        description="Organize reception tables, meal types, capacity, and assigned guest counts."
+        eyebrow="Seating plan"
+        title="Tables & Meals"
+        description={tables?.length
+          ? `${seated} of ${capacity} seats filled across ${tables.length} ${tables.length === 1 ? 'table' : 'tables'}.`
+          : 'Reception tables, meal types and how full each one is.'}
+        actions={addButton}
       />
+      {error && !open && <Notice tone="danger">{error}</Notice>}
+      {loadError && <Notice tone="danger">Could not load tables: {loadError} <button type="button" className="underline" onClick={reload}>Retry</button></Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
 
-      <form
-        className="rounded-2xl border border-[#e5dfd5] bg-white p-5"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          await apiFetch(`/weddings/${activeWeddingId}/tables`, {
-            method: 'POST',
-            body: JSON.stringify({ ...form, capacity: Number(form.capacity) || 10 }),
-          });
-          setForm({ name: '', zone: 'Main Hall', mealType: 'Khmer Set', capacity: '10', status: 'available' });
-          load();
-        }}
-      >
-        <div className="grid gap-3 sm:grid-cols-5">
-          <input className={inputCls} required placeholder="Table name (e.g. VIP-01)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <input className={inputCls} placeholder="Zone" value={form.zone} onChange={(e) => setForm({ ...form, zone: e.target.value })} />
-          <input className={inputCls} placeholder="Meal type" value={form.mealType} onChange={(e) => setForm({ ...form, mealType: e.target.value })} />
-          <input className={inputCls} type="number" min="1" placeholder="Capacity" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} />
-          <button type="submit" className={btnPrimary}>Add Table</button>
+      {loading ? (
+        <LoadingState label="Loading tables..." />
+      ) : tables?.length === 0 ? (
+        <Card>
+          <EmptyState icon={Armchair} title="No tables yet" action={addButton}>Add tables here, then seat guests from the Guests page.</EmptyState>
+        </Card>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {tables?.map((t) => {
+            const pct = t.capacity > 0 ? Math.round((Number(t.seated_count) / t.capacity) * 100) : 0;
+            return (
+              <Card key={t.id}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.name}</h2>
+                    <p className="text-sm text-muted">{t.zone || 'Main Hall'} · {t.meal_type || 'Standard'}</p>
+                  </div>
+                  <Badge tone={pct >= 100 ? 'warning' : pct > 0 ? 'success' : 'neutral'}>{pct >= 100 ? 'Full' : humanize(t.status)}</Badge>
+                </div>
+                <div className="mt-5 flex items-baseline justify-between text-sm">
+                  <span className="text-muted">Seated</span>
+                  <span className="font-medium tabular-nums">{t.seated_count} / {t.capacity}</span>
+                </div>
+                <div className="mt-2"><Meter value={pct} label={`${t.name} seats filled`} danger={pct > 100} /></div>
+                <div className="-mb-2 -mr-2 mt-3 flex justify-end">
+                  <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeTable(t)}>
+                    <Trash2 className="h-4 w-4" /> Remove
+                  </button>
+                </div>
+              </Card>
+            );
+          })}
         </div>
-      </form>
+      )}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tables.length === 0 && <p className="text-sm text-[#667067]">No tables added yet.</p>}
-        {tables.map((t) => {
-          const pct = t.capacity > 0 ? Math.min(100, Math.round((Number(t.seated_count) / t.capacity) * 100)) : 0;
-          return (
-            <div key={t.id} className="rounded-2xl border border-[#e5dfd5] bg-white p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="font-serif-display text-2xl text-[#22382c]">{t.name}</h3>
-                  <p className="text-xs text-[#667067]">{t.zone || 'Main Hall'} · {t.meal_type || 'Standard'}</p>
-                </div>
-                <Badge tone={pct >= 100 ? 'danger' : pct > 0 ? 'success' : 'neutral'}>{t.status}</Badge>
-              </div>
-              <div className="mt-4">
-                <div className="flex justify-between text-xs text-[#5d685f]">
-                  <span>Seated Guests</span>
-                  <span>{t.seated_count} / {t.capacity}</span>
-                </div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#efeae0]">
-                  <div className="h-full bg-[#45634f]" style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-              <div className="mt-4 flex justify-end">
-                <button
-                  className={btnDanger}
-                  onClick={async () => {
-                    await apiFetch(`/weddings/${activeWeddingId}/tables/${t.id}`, { method: 'DELETE' });
-                    load();
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Remove
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <Drawer open={open} onClose={() => { setOpen(false); clear(); }} title="Add table" error={error}>
+        <form onSubmit={addTable} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Table name *" className="sm:col-span-2">
+            <input className={inputCls} required placeholder="VIP-01" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </Field>
+          <Field label="Zone">
+            <input className={inputCls} value={form.zone} onChange={(e) => setForm({ ...form, zone: e.target.value })} />
+          </Field>
+          <Field label="Seats">
+            <input className={inputCls} type="number" min="1" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} />
+          </Field>
+          <Field label="Meal type" className="sm:col-span-2">
+            <input className={inputCls} value={form.mealType} onChange={(e) => setForm({ ...form, mealType: e.target.value })} />
+          </Field>
+          <div className="mt-2 flex gap-2 sm:col-span-2">
+            <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving...' : 'Add table'}</button>
+            <button type="button" className={btnSecondary} onClick={() => { setOpen(false); clear(); }}>Cancel</button>
+          </div>
+        </form>
+      </Drawer>
     </div>
   );
 }

@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/components/auth-context';
-import { btnPrimary, inputCls } from '@/components/ui';
+import { Field, Logo, Notice, Rings, btnPrimary, inputCls } from '@/components/ui';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -43,99 +44,67 @@ export default function LoginPage() {
     }
   };
 
+  const login = mode === 'login';
+
   return (
-    <div className="grid min-h-screen bg-[#f7f4ef] lg:grid-cols-2">
-      <div className="hidden flex-col justify-between bg-[#22382c] p-12 text-[#f4efe4] lg:flex">
-        <Link href="/" className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#c4ad82]/50 font-serif-display text-xl text-[#e8dcc2]">
-            E
-          </span>
-          <span className="font-serif-display text-2xl">Ever After</span>
-        </Link>
-        <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-[#c4ad82]">Wedding Management System</p>
-          <h1 className="font-serif-display mt-3 text-5xl leading-tight">
-            Plan every detail with calm precision.
-          </h1>
-          <p className="mt-4 max-w-md text-sm leading-relaxed text-[#c9d4cb]">
-            Role-based access for Couples, Agencies, Vendors, and Administrators — connected directly to NestJS &amp; MySQL.
-          </p>
+    <div className="grid min-h-screen bg-surface lg:grid-cols-2">
+      <div className="relative isolate hidden flex-col justify-between overflow-hidden bg-brand-deep p-12 text-white lg:flex">
+        <Rings className="absolute -bottom-16 -right-40 -z-10 w-[110%] max-w-none" />
+        <Link href="/" aria-label="Ever After home"><Logo inverted /></Link>
+        <div className="mb-auto mt-20">
+          <h1 className="max-w-lg text-5xl font-semibold leading-[1.08] tracking-tight">Plan every detail with calm precision.</h1>
+          <p className="mt-5 max-w-md text-white/85">One workspace for couples, agencies and vendors, from the first invitation to the last gift.</p>
         </div>
-        <p className="text-xs text-[#9cb0a0]">Demo seed password: Password123!</p>
+        <p className="w-fit rounded-lg bg-brand-deep px-3 py-1.5 text-sm text-white/85">Demo seed password: Password123!</p>
       </div>
 
-      <div className="flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-3xl border border-[#e5dfd5] bg-white p-8 shadow-xs">
-          <Link href="/" className="text-xs font-medium text-[#7a5f2b] hover:underline">
-            ← Back to Sales Website
-          </Link>
-          <h2 className="font-serif-display mt-4 text-3xl text-[#22382c]">
-            {mode === 'login' ? 'Welcome back' : 'Create an account'}
-          </h2>
-          <p className="mt-1 text-sm text-[#5d685f]">
-            {mode === 'login' ? 'Sign in to access your wedding workspace.' : 'Choose your role and start managing weddings.'}
-          </p>
+      <div className="flex flex-col p-4 sm:p-8">
+        <Link href="/" className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-medium text-muted hover:text-ink">
+          <ArrowLeft className="h-4 w-4" /> Back to website
+        </Link>
+        <div className="m-auto w-full max-w-md py-8">
+          <div className="mb-8 lg:hidden"><Logo /></div>
+          <h2 className="text-3xl font-semibold tracking-tight">{login ? 'Welcome back' : 'Create an account'}</h2>
+          <p className="mt-2 text-muted">{login ? 'Sign in to your wedding workspace.' : 'Choose your role and start managing weddings.'}</p>
 
-          <form onSubmit={onSubmit} className="mt-6 space-y-4">
-            {mode === 'register' && (
+          <form onSubmit={onSubmit} className="mt-8 space-y-4">
+            {!login && (
               <>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#556157]">Full Name</label>
-                  <input className={inputCls} required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Dara & Sokha" />
-                </div>
+                <Field label="Full name">
+                  <input className={inputCls} required autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Dara & Sokha" />
+                </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#556157]">Account Role</label>
+                  <Field label="I am a">
                     <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as any)}>
                       <option value="couple">Couple</option>
                       <option value="agency">Agency</option>
                       <option value="vendor">Vendor</option>
                     </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#556157]">Phone</label>
-                    <input className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="012 345 678" />
-                  </div>
+                  </Field>
+                  <Field label="Phone">
+                    <input className={inputCls} type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="012 345 678" />
+                  </Field>
                 </div>
               </>
             )}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Email</label>
-              <input className={inputCls} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="couple@everafter.kh" />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#556157]">Password</label>
-              <input className={inputCls} type="password" required minLength={mode === 'register' ? 8 : 1} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
-            </div>
-
-            {error && (
-              <div className="rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] px-3.5 py-2.5 text-sm text-[#8e2920]">
-                {error}
-              </div>
-            )}
-
-            <button type="submit" disabled={busy} className={`${btnPrimary} w-full`}>
-              {busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}
+            <Field label="Email">
+              <input className={inputCls} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="couple@everafter.kh" />
+            </Field>
+            <Field label="Password" hint={login ? undefined : 'At least 8 characters.'}>
+              <input className={inputCls} type="password" required minLength={login ? 1 : 8} autoComplete={login ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            {error && <Notice tone="danger">{error}</Notice>}
+            <button type="submit" disabled={busy} className={`${btnPrimary} w-full !min-h-12`}>
+              {busy ? 'Please wait...' : login ? 'Sign in' : 'Create account'}
             </button>
           </form>
 
-          <div className="mt-5 text-center text-sm text-[#5d685f]">
-            {mode === 'login' ? (
-              <>
-                New here?{' '}
-                <button type="button" onClick={() => { setMode('register'); setError(''); }} className="font-medium text-[#45634f] hover:underline cursor-pointer">
-                  Create account
-                </button>
-              </>
-            ) : (
-              <>
-                Already registered?{' '}
-                <button type="button" onClick={() => { setMode('login'); setError(''); }} className="font-medium text-[#45634f] hover:underline cursor-pointer">
-                  Sign in
-                </button>
-              </>
-            )}
-          </div>
+          <p className="mt-6 text-center text-sm text-muted">
+            {login ? 'New here?' : 'Already registered?'}{' '}
+            <button type="button" onClick={() => { setMode(login ? 'register' : 'login'); setError(''); }} className="min-h-11 font-medium text-brand underline-offset-4 hover:underline">
+              {login ? 'Create an account' : 'Sign in'}
+            </button>
+          </p>
         </div>
       </div>
     </div>

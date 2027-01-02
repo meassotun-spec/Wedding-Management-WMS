@@ -1,171 +1,214 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Trash2, ArrowUpDown } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpDown, Package, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch } from '@/lib/api';
-import { Badge, EmptyWeddingState, PageHeader, btnDanger, btnPrimary, inputCls } from '@/components/ui';
+import { useAction, useApi } from '@/components/use-api';
+import { apiFetch, humanize } from '@/lib/api';
+import {
+  Badge, Card, Drawer, EmptyState, EmptyWeddingState, Field, LoadingState, Notice, PageHeader,
+  btnDanger, btnPrimary, btnSecondary, inputCls, useConfirm,
+} from '@/components/ui';
+
+const BLANK_ITEM = { name: '', category: 'Drinks', unit: 'case', requiredQty: '20', availableQty: '0' };
+const BLANK_MOVE = { itemId: '', movementType: 'in', quantity: '1', note: '' };
+const ADDS_STOCK = ['in', 'returned'];
 
 export default function StockPage() {
   const { activeWeddingId } = useAuth();
-  const [items, setItems] = useState<any[]>([]);
-  const [movements, setMovements] = useState<any[]>([]);
-  const [form, setForm] = useState({ name: '', category: 'Drinks', unit: 'case', requiredQty: '20', availableQty: '0' });
-  const [move, setMove] = useState({ itemId: '', movementType: 'in', quantity: '1', note: '' });
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    if (!activeWeddingId) return;
-    const [i, m] = await Promise.all([
-      apiFetch<any[]>(`/weddings/${activeWeddingId}/stock`),
-      apiFetch<any[]>(`/weddings/${activeWeddingId}/stock/movements`),
-    ]);
-    setItems(i);
-    setMovements(m);
-  }, [activeWeddingId]);
-
-  useEffect(() => {
-    load().catch((e) => setError(e.message));
-  }, [load]);
+  const path = activeWeddingId ? `/weddings/${activeWeddingId}/stock` : null;
+  const stock = useApi<any[]>(path);
+  const ledger = useApi<any[]>(path && `${path}/movements`);
+  const { busy, error, message, run, clear } = useAction();
+  const confirm = useConfirm();
+  const [form, setForm] = useState(BLANK_ITEM);
+  const [move, setMove] = useState(BLANK_MOVE);
+  const [panel, setPanel] = useState<'item' | 'move' | null>(null);
 
   if (!activeWeddingId) return <EmptyWeddingState />;
+
+  const items = stock.data ?? [];
+  const movements = ledger.data ?? [];
+  const reload = () => { stock.reload(); ledger.reload(); };
+  const openPanel = (next: 'item' | 'move') => { clear(); setPanel(next); };
+  const closePanel = () => { clear(); setPanel(null); };
+
+  const addItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await run(async () => {
+      await apiFetch(path!, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...form,
+          requiredQty: Number(form.requiredQty) || 0,
+          availableQty: Number(form.availableQty) || 0,
+        }),
+      });
+      return `${form.name} added.`;
+    });
+    if (!ok) return;
+    setForm(BLANK_ITEM);
+    setPanel(null);
+    reload();
+  };
+
+  const recordMove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await run(async () => {
+      await apiFetch(`${path}/${move.itemId}/movements`, {
+        method: 'POST',
+        body: JSON.stringify({
+          movementType: move.movementType,
+          quantity: Number(move.quantity) || 1,
+          note: move.note || undefined,
+        }),
+      });
+      return 'Stock movement recorded.';
+    });
+    if (!ok) return;
+    setMove(BLANK_MOVE);
+    setPanel(null);
+    reload();
+  };
+
+  const removeItem = async (item: any) => {
+    if (!(await confirm({ title: `Delete ${item.name}?`, body: 'The item is removed from your stock list. This cannot be undone.', confirmLabel: 'Delete item' }))) return;
+    if (await run(async () => {
+      await apiFetch(`${path}/${item.id}`, { method: 'DELETE' });
+      return `${item.name} deleted.`;
+    })) reload();
+  };
 
   return (
     <div>
       <PageHeader
         eyebrow="Scope #5"
-        title="Stock Preparation & Movement Ledger"
-        description="Track required vs available inventory with transactional in/out/damaged/return logs."
+        title="Stock Preparation & Ledger"
+        description="What you need, what you have, and every movement in between."
+        actions={
+          <>
+            <button type="button" className={btnSecondary} disabled={items.length === 0} onClick={() => openPanel('move')}>
+              <ArrowUpDown className="h-4 w-4" /> Record movement
+            </button>
+            <button type="button" className={btnPrimary} onClick={() => openPanel('item')}><Plus className="h-4 w-4" /> Add item</button>
+          </>
+        }
       />
-      {error && <div className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">{error}</div>}
+      {error && !panel && <Notice tone="danger">{error}</Notice>}
+      {(stock.error || ledger.error) && (
+        <Notice tone="danger">Could not load stock: {stock.error || ledger.error} <button type="button" className="underline" onClick={reload}>Retry</button></Notice>
+      )}
+      {message && <Notice tone="success">{message}</Notice>}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <form
-          className="rounded-2xl border border-[#e5dfd5] bg-white p-5"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError('');
-            await apiFetch(`/weddings/${activeWeddingId}/stock`, {
-              method: 'POST',
-              body: JSON.stringify({
-                ...form,
-                requiredQty: Number(form.requiredQty) || 0,
-                availableQty: Number(form.availableQty) || 0,
-              }),
-            });
-            setForm({ name: '', category: 'Drinks', unit: 'case', requiredQty: '20', availableQty: '0' });
-            load();
-          }}
-        >
-          <h2 className="font-serif-display text-xl text-[#22382c]">Add Stock Item</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <input className={inputCls} required placeholder="Item name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <input className={inputCls} placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
-            <input className={inputCls} placeholder="Unit (pcs, case)" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-            <input className={inputCls} type="number" min="0" placeholder="Required qty" value={form.requiredQty} onChange={(e) => setForm({ ...form, requiredQty: e.target.value })} />
-            <input className={inputCls} type="number" min="0" placeholder="Available qty" value={form.availableQty} onChange={(e) => setForm({ ...form, availableQty: e.target.value })} />
-            <button type="submit" className={btnPrimary}>Add Item</button>
+      {stock.loading ? <LoadingState label="Loading stock..." /> : (
+        <div className="grid items-start gap-6 xl:grid-cols-12">
+          <Card flush title="Items" className="xl:col-span-8">
+            {items.length === 0 ? (
+              <EmptyState icon={Package} title="No stock items yet" action={
+                <button type="button" className={btnPrimary} onClick={() => openPanel('item')}><Plus className="h-4 w-4" /> Add item</button>
+              }>List the drinks, favours and supplies you need to have ready.</EmptyState>
+            ) : (
+              <table className="data-table">
+                <thead><tr><th>Item</th><th className="num">Required</th><th className="num">Available</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                  {items.map((i) => (
+                    <tr key={i.id}>
+                      <td>
+                        <p className="font-medium">{i.name}</p>
+                        <p className="text-[13px] text-muted">{i.category} · {i.unit}</p>
+                      </td>
+                      <td data-label="Required" className="num">{i.required_qty}</td>
+                      <td data-label="Available" className="num font-medium">{i.available_qty}</td>
+                      <td data-label="Status"><span><Badge tone={i.status === 'ready' ? 'success' : i.status === 'shortage' ? 'danger' : 'warning'}>{humanize(i.status)}</Badge></span></td>
+                      <td>
+                        <div className="flex sm:justify-end">
+                          <button type="button" className={btnDanger} disabled={busy} onClick={() => void removeItem(i)} aria-label={`Delete ${i.name}`} title="Delete">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+
+          <Card flush title="Recent movements" className="xl:col-span-4">
+            {movements.length === 0 ? (
+              <p className="px-5 pb-5 text-sm text-muted">{ledger.loading ? 'Loading movements...' : 'No movements recorded yet.'}</p>
+            ) : (
+              <ul className="max-h-[32rem] divide-y divide-line overflow-y-auto border-t border-line">
+                {movements.map((m) => {
+                  const adds = ADDS_STOCK.includes(m.movement_type);
+                  return (
+                    <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-3.5 text-sm">
+                      <div className="min-w-0">
+                        <p className="font-medium">{m.item_name}</p>
+                        <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{humanize(m.movement_type)} · {m.note || m.actor_name || 'Logged'}</p>
+                      </div>
+                      <span className={`font-semibold tabular-nums ${adds ? 'text-success' : 'text-danger'}`}>{adds ? '+' : '−'}{m.quantity}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <Drawer open={panel === 'item'} onClose={closePanel} title="Add stock item" error={error}>
+        <form onSubmit={addItem} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Item name *" className="sm:col-span-2">
+            <input className={inputCls} required placeholder="Sparkling water" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </Field>
+          <Field label="Category">
+            <input className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
+          </Field>
+          <Field label="Unit">
+            <input className={inputCls} placeholder="pcs, case" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
+          </Field>
+          <Field label="Required">
+            <input className={inputCls} type="number" min="0" value={form.requiredQty} onChange={(e) => setForm({ ...form, requiredQty: e.target.value })} />
+          </Field>
+          <Field label="Available now">
+            <input className={inputCls} type="number" min="0" value={form.availableQty} onChange={(e) => setForm({ ...form, availableQty: e.target.value })} />
+          </Field>
+          <div className="mt-2 flex gap-2 sm:col-span-2">
+            <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving...' : 'Add item'}</button>
+            <button type="button" className={btnSecondary} onClick={closePanel}>Cancel</button>
           </div>
         </form>
+      </Drawer>
 
-        <form
-          className="rounded-2xl border border-[#d6e0d0] bg-[#e6ece2] p-5"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError('');
-            try {
-              await apiFetch(`/weddings/${activeWeddingId}/stock/${move.itemId}/movements`, {
-                method: 'POST',
-                body: JSON.stringify({
-                  movementType: move.movementType,
-                  quantity: Number(move.quantity) || 1,
-                  note: move.note || undefined,
-                }),
-              });
-              setMove({ itemId: '', movementType: 'in', quantity: '1', note: '' });
-              load();
-            } catch (err: any) {
-              setError(err.message);
-            }
-          }}
-        >
-          <h2 className="flex items-center gap-2 font-serif-display text-xl text-[#22382c]">
-            <ArrowUpDown className="h-5 w-5" /> Record Stock Movement
-          </h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <Drawer open={panel === 'move'} onClose={closePanel} title="Record stock movement" error={error}>
+        <form onSubmit={recordMove} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Stock item *" className="sm:col-span-2">
             <select className={inputCls} required value={move.itemId} onChange={(e) => setMove({ ...move, itemId: e.target.value })}>
-              <option value="">Select stock item</option>
+              <option value="">Select an item</option>
               {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.available_qty} {i.unit})</option>)}
             </select>
+          </Field>
+          <Field label="Movement">
             <select className={inputCls} value={move.movementType} onChange={(e) => setMove({ ...move, movementType: e.target.value })}>
-              <option value="in">Stock IN (+)</option>
+              <option value="in">Stock in (+)</option>
               <option value="returned">Returned (+)</option>
-              <option value="out">Stock OUT (-)</option>
-              <option value="damaged">Damaged (-)</option>
+              <option value="out">Stock out (−)</option>
+              <option value="damaged">Damaged (−)</option>
             </select>
-            <input className={inputCls} type="number" min="1" placeholder="Quantity" value={move.quantity} onChange={(e) => setMove({ ...move, quantity: e.target.value })} />
-            <input className={inputCls} placeholder="Note" value={move.note} onChange={(e) => setMove({ ...move, note: e.target.value })} />
-            <button type="submit" className={`${btnPrimary} sm:col-span-2`}>Record Movement</button>
+          </Field>
+          <Field label="Quantity">
+            <input className={inputCls} type="number" min="1" value={move.quantity} onChange={(e) => setMove({ ...move, quantity: e.target.value })} />
+          </Field>
+          <Field label="Note" className="sm:col-span-2">
+            <input className={inputCls} value={move.note} onChange={(e) => setMove({ ...move, note: e.target.value })} />
+          </Field>
+          <div className="mt-2 flex gap-2 sm:col-span-2">
+            <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving...' : 'Record movement'}</button>
+            <button type="button" className={btnSecondary} onClick={closePanel}>Cancel</button>
           </div>
         </form>
-      </div>
-
-      <div className="mt-6 grid gap-5 lg:grid-cols-12">
-        <div className="overflow-x-auto rounded-2xl border border-[#e5dfd5] bg-white lg:col-span-7">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-              <tr>
-                <th className="p-3.5">Item</th>
-                <th className="p-3.5">Required</th>
-                <th className="p-3.5">Available</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#f0ebe2]">
-              {items.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-[#667067]">No stock items yet.</td></tr>}
-              {items.map((i) => (
-                <tr key={i.id}>
-                  <td className="p-3.5">
-                    <p className="font-medium text-[#22382c]">{i.name}</p>
-                    <p className="text-xs text-[#667067]">{i.category} · {i.unit}</p>
-                  </td>
-                  <td className="p-3.5">{i.required_qty}</td>
-                  <td className="p-3.5 font-semibold">{i.available_qty}</td>
-                  <td className="p-3.5">
-                    <Badge tone={i.status === 'ready' ? 'success' : i.status === 'shortage' ? 'danger' : 'warning'}>
-                      {i.status}
-                    </Badge>
-                  </td>
-                  <td className="p-3.5">
-                    <button className={btnDanger} onClick={async () => { await apiFetch(`/weddings/${activeWeddingId}/stock/${i.id}`, { method: 'DELETE' }); load(); }}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="rounded-2xl border border-[#e5dfd5] bg-white p-5 lg:col-span-5">
-          <h3 className="font-serif-display text-xl text-[#22382c]">Recent Ledger Movements</h3>
-          <ul className="mt-3 space-y-2 text-sm">
-            {movements.length === 0 && <p className="text-xs text-[#667067]">No movements recorded yet.</p>}
-            {movements.map((m) => (
-              <li key={m.id} className="flex items-center justify-between rounded-xl bg-[#f7f4ef] px-3 py-2">
-                <div>
-                  <p className="font-medium text-[#22382c]">{m.item_name}</p>
-                  <p className="text-xs text-[#667067]">{m.note || m.actor_name || 'Logged'}</p>
-                </div>
-                <Badge tone={m.movement_type === 'in' || m.movement_type === 'returned' ? 'success' : 'danger'}>
-                  {m.movement_type === 'in' || m.movement_type === 'returned' ? '+' : '-'}{m.quantity} {m.movement_type}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      </Drawer>
     </div>
   );
 }

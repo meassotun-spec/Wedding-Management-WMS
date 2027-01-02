@@ -20,29 +20,66 @@ import {
   LogOut,
   Menu,
   X,
+  ExternalLink,
+  type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { Badge } from '@/components/ui';
+import { Badge, ConfirmProvider, Logo, btnGhost } from '@/components/ui';
+import { daysUntil, fmtDate } from '@/lib/api';
 
-const NAV_ITEMS = [
-  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-  { href: '/dashboard/weddings', label: 'Weddings & Location', icon: Heart },
-  { href: '/dashboard/guests', label: 'Guests & QR RSVP', icon: Users },
-  { href: '/dashboard/services', label: 'Services & Decor', icon: Sparkles },
-  { href: '/dashboard/tables', label: 'Tables & Seating', icon: Armchair },
-  { href: '/dashboard/stock', label: 'Stock Ledger', icon: Package },
-  { href: '/dashboard/gallery', label: 'Pre-Wedding Photos', icon: ImageIcon },
-  { href: '/dashboard/budget', label: 'Budget & Expenses', icon: Wallet },
-  { href: '/dashboard/gifts', label: 'Gifts, QR & Telegram', icon: Gift },
-  { href: '/dashboard/reminders', label: 'Reminders', icon: Bell },
-  { href: '/dashboard/reports', label: 'Reports & Export', icon: BarChart3 },
-  { href: '/dashboard/mobile-preview', label: 'Mobile (View Only)', icon: Smartphone },
+type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** Who can open the page. The API enforces this too; here it only avoids dead ends. */
+  access?: 'owner' | 'owner-or-vendor' | 'admin';
+};
+
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Plan',
+    items: [
+      { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+      { href: '/dashboard/weddings', label: 'Weddings & Location', icon: Heart },
+      { href: '/dashboard/reminders', label: 'Reminders', icon: Bell },
+    ],
+  },
+  {
+    title: 'Guests',
+    items: [
+      { href: '/dashboard/guests', label: 'Guests & QR RSVP', icon: Users, access: 'owner' },
+      { href: '/dashboard/tables', label: 'Tables & Seating', icon: Armchair },
+      { href: '/dashboard/gallery', label: 'Pre-Wedding Photos', icon: ImageIcon },
+    ],
+  },
+  {
+    title: 'Suppliers',
+    items: [
+      { href: '/dashboard/services', label: 'Services & Decor', icon: Sparkles, access: 'owner-or-vendor' },
+      { href: '/dashboard/stock', label: 'Stock Ledger', icon: Package },
+    ],
+  },
+  {
+    title: 'Money',
+    items: [
+      { href: '/dashboard/budget', label: 'Budget & Expenses', icon: Wallet, access: 'owner' },
+      { href: '/dashboard/gifts', label: 'Gifts, QR & Telegram', icon: Gift, access: 'owner' },
+      { href: '/dashboard/reports', label: 'Reports & Export', icon: BarChart3, access: 'owner' },
+    ],
+  },
+  {
+    title: 'System',
+    items: [
+      { href: '/dashboard/mobile-preview', label: 'Mobile (View Only)', icon: Smartphone },
+      { href: '/dashboard/admin', label: 'Admin & CMS', icon: Shield, access: 'admin' },
+    ],
+  },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, weddings, activeWeddingId, setActiveWeddingId, logout } = useAuth();
+  const { user, loading, weddings, activeWeddingId, activeWedding, setActiveWeddingId, logout } = useAuth();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -51,136 +88,143 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [loading, user, router]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f4ef] text-sm text-[#5d685f]">
+      <div role="status" className="flex min-h-screen flex-col items-center justify-center gap-4 text-sm text-muted">
+        <Logo />
         Loading workspace...
       </div>
     );
   }
 
+  const canSee = (access: NavItem['access']) => {
+    if (!access || user.role === 'admin') return true;
+    if (access === 'admin') return false;
+    // No wedding yet: owners still see the full menu, vendors only their part.
+    const isOwner = ['couple', 'agency'].includes(user.role) &&
+      (!activeWedding || activeWedding.access_role === 'owner');
+    return isOwner || (access === 'owner-or-vendor' && user.role === 'vendor');
+  };
+
+  const days = daysUntil(activeWedding?.event_date);
+
   const navContent = (
-    <div className="flex h-full flex-col bg-[#22382c] p-4 text-[#ecf1ed]">
-      <div className="mb-5 flex items-center justify-between px-2 pt-1">
-        <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[#c4ad82]/50 font-serif-display text-lg text-[#e8dcc2]">
-            E
-          </span>
-          <div>
-            <p className="font-serif-display text-lg leading-none">Ever After</p>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#c4ad82]">WMS Console</p>
-          </div>
-        </Link>
-        <button className="lg:hidden" onClick={() => setOpen(false)}>
+    <div className="flex h-full flex-col border-r border-line bg-surface">
+      <div className="flex h-16 shrink-0 items-center justify-between px-5">
+        <Link href="/" aria-label="Ever After home"><Logo /></Link>
+        <button type="button" className={`${btnGhost} lg:hidden`} onClick={() => setOpen(false)} aria-label="Close menu">
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto pr-1">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
+      <nav aria-label="Workspace" className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
+        {NAV_GROUPS.map((group) => {
+          const items = group.items.filter((item) => canSee(item.access));
+          if (items.length === 0) return null;
           return (
-            <Link
-              key={href}
-              href={href}
-              onClick={() => setOpen(false)}
-              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition ${
-                active
-                  ? 'bg-[#45634f] font-medium text-white'
-                  : 'text-[#d3ddd5] hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{label}</span>
-            </Link>
+            <div key={group.title}>
+              <p className="mb-1 px-3 text-[13px] text-muted">{group.title}</p>
+              <ul className="space-y-0.5">
+                {items.map(({ href, label, icon: Icon }) => {
+                  const active = pathname === href;
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => setOpen(false)}
+                        className={`flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm font-medium transition-colors lg:min-h-9 ${
+                          active ? 'bg-brand-soft text-brand-strong' : 'text-ink hover:bg-sunken'
+                        }`}
+                      >
+                        <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-brand' : 'text-muted'}`} aria-hidden="true" />
+                        <span className="truncate">{label}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           );
         })}
-
-        {user.role === 'admin' && (
-          <Link
-            href="/dashboard/admin"
-            onClick={() => setOpen(false)}
-            className={`mt-2 flex items-center gap-2.5 rounded-xl border border-[#c4ad82]/30 px-3 py-2 text-sm transition ${
-              pathname === '/dashboard/admin'
-                ? 'bg-[#c4ad82] font-medium text-[#1f2f26]'
-                : 'text-[#e8dcc2] hover:bg-[#c4ad82]/20'
-            }`}
-          >
-            <Shield className="h-4 w-4 shrink-0" />
-            <span>Admin &amp; CMS</span>
-          </Link>
-        )}
       </nav>
 
-      <div className="mt-4 border-t border-white/15 pt-4">
-        <div className="mb-3 px-2">
+      <div className="flex items-center gap-3 border-t border-line p-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blush font-semibold text-blush-strong" aria-hidden="true">
+          {user.fullName.trim().charAt(0).toUpperCase() || '?'}
+        </span>
+        <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{user.fullName}</p>
-          <div className="mt-1 flex items-center justify-between">
-            <span className="truncate text-xs text-[#b7c7ba]">{user.email}</span>
-            <Badge tone="gold">{user.role}</Badge>
-          </div>
+          <p className="truncate text-[13px] text-muted" title={user.email}>{user.email}</p>
+          <p className="text-[13px] capitalize text-muted">{user.role}</p>
         </div>
         <button
+          type="button"
+          aria-label="Sign out"
+          title="Sign out"
+          className={btnGhost}
           onClick={() => {
             logout();
             router.push('/login');
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm text-[#e8efe9] hover:bg-white/20 cursor-pointer"
         >
-          <LogOut className="h-4 w-4" /> Sign out
+          <LogOut className="h-[18px] w-[18px]" />
         </button>
       </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f7f4ef]">
-      {/* Desktop Sidebar */}
-      <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 lg:block">
-        {navContent}
-      </aside>
+    <ConfirmProvider>
+      <div className="flex min-h-screen">
+        <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 lg:block">{navContent}</aside>
 
-      {/* Mobile Drawer */}
-      {open && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="w-64">{navContent}</div>
-          <div className="flex-1 bg-black/40" onClick={() => setOpen(false)} />
-        </div>
-      )}
+        {open && (
+          <div className="no-print fixed inset-0 z-50 flex lg:hidden">
+            <div className="w-72 max-w-[85vw]">{navContent}</div>
+            <button type="button" aria-label="Close menu" className="flex-1 bg-brand-deep/50" onClick={() => setOpen(false)} />
+          </div>
+        )}
 
-      {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#e5dfd5] bg-[#f7f4ef]/95 px-4 py-3 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setOpen(true)}
-              className="rounded-lg border border-[#d8d2c7] bg-white p-2 lg:hidden"
-            >
-              <Menu className="h-4 w-4" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-surface px-4 sm:px-8">
+            <button type="button" onClick={() => setOpen(true)} className={`${btnGhost} -ml-2 lg:hidden`} aria-label="Open menu">
+              <Menu className="h-5 w-5" />
             </button>
-            <div className="text-xs uppercase tracking-[0.18em] text-[#7a5f2b]">
-              Active Wedding
-            </div>
             <select
+              aria-label="Active wedding"
               value={activeWeddingId ?? ''}
               onChange={(e) => setActiveWeddingId(Number(e.target.value))}
-              className="rounded-xl border border-[#d8d2c7] bg-white px-3 py-1.5 text-sm font-medium text-[#22382c]"
+              disabled={weddings.length === 0}
+              className="select-sm min-w-0 max-w-sm flex-1 !min-h-10 !text-sm"
             >
               {weddings.length === 0 && <option value="">No weddings yet</option>}
               {weddings.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {w.title} ({w.event_date})
+                  {w.title} · {fmtDate(w.event_date)}
                 </option>
               ))}
             </select>
-          </div>
-          <Link href="/" className="text-xs font-medium text-[#45634f] hover:underline">
-            Sales Website ↗
-          </Link>
-        </header>
+            {days !== null && (
+              <span className="hidden md:block">
+                <Badge tone="gold">{days > 0 ? `${days} days to go` : days === 0 ? 'Today' : `${-days} days ago`}</Badge>
+              </span>
+            )}
+            <Link href="/" className={`${btnGhost} ml-auto shrink-0`} aria-label="Sales website">
+              <span className="hidden sm:inline">Sales website</span> <ExternalLink className="h-4 w-4" />
+            </Link>
+          </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-8">{children}</main>
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:p-8">{children}</main>
+        </div>
       </div>
-    </div>
+    </ConfirmProvider>
   );
 }

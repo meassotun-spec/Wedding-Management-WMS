@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { MapPin, AlertTriangle, ArrowRight } from 'lucide-react';
-import { useAuth } from '@/components/auth-context';
-import { apiFetch, daysUntil, fmtCurrency } from '@/lib/api';
 import {
-  Badge, EmptyWeddingState, PageHeader, StatCard, btnPrimary,
+  ArrowRight, CalendarDays, CheckCircle2, Clock, Gift, MapPin, Receipt, Sparkles, Users, Wallet,
+} from 'lucide-react';
+import { useAuth } from '@/components/auth-context';
+import { apiFetch, daysUntil, fmtCurrency, fmtDate, humanize } from '@/lib/api';
+import {
+  AccessDenied, Badge, Card, EmptyState, EmptyWeddingState, LoadingState, Meter, Notice, PageHeader, Rings, StatCard,
+  btnGhost, btnPrimary, btnSecondary,
 } from '@/components/ui';
 
 type AuthContext = ReturnType<typeof useAuth>;
@@ -28,47 +31,47 @@ type AssignedService = {
   quantity: number | string;
   total_cost: number | string;
   status: string;
-  };
-
-function ErrorNotice({ message }: { message: string }) {
-  return (
-    <div role="alert" className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">
-      {message}
-    </div>
-  );
-}
-
-function LoadingNotice() {
-  return <p role="status" className="rounded-2xl border border-[#e5dfd5] bg-white p-5 text-sm text-[#667067]">Loading dashboard...</p>;
-}
+};
 
 function WeddingCountdown({ wedding }: { wedding: Wedding }) {
   const remainingDays = daysUntil(wedding.event_date);
+  const cover = wedding.cover_image_url?.startsWith('http') ? wedding.cover_image_url : null;
+  const couple = [wedding.bride_name, wedding.groom_name].filter(Boolean).join(' & ');
 
-   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-[#d6e0d0] bg-[#e6ece2] p-7">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#45634f]">
-          Save the Date
-        </p>
-        <h2 className="font-serif-display mt-1 text-3xl text-[#22382c]">
-          {wedding.event_date}
-          {wedding.event_time ? ` · ${wedding.event_time}` : ''}
-        </h2>
-        <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-[#4a574d]">
-          <MapPin className="h-4 w-4" />
-          {wedding.venue_name || wedding.location || 'Location not set yet'}
-        </p>
+  return (
+    <section className="relative isolate mb-6 overflow-hidden rounded-3xl bg-brand-deep text-white">
+      {cover ? (
+        <>
+          <img src={cover} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-brand-deep via-brand-deep/85 to-brand-deep/40" />
+        </>
+      ) : (
+        <Rings className="absolute -bottom-10 right-56 -z-10 hidden h-64 lg:block" />
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-6 p-6 sm:p-8">
+        <div className="min-w-0">
+          <p className="text-sm text-white/80">{couple || 'Wedding day'}</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{fmtDate(wedding.event_date)}</h2>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-white/90">
+            {wedding.event_time && (
+              <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4" aria-hidden="true" /> {wedding.event_time}</span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {wedding.venue_name || wedding.location || 'Location not set yet'}
+            </span>
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white px-6 py-4 text-ink">
+          <p className="text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">
+            {remainingDays !== null ? Math.abs(remainingDays) : '—'}
+          </p>
+          <p className="mt-0.5 text-sm text-muted">
+            {remainingDays !== null && remainingDays < 0 ? 'days since the wedding' : 'days to go'}
+          </p>
+        </div>
       </div>
-      <div className="rounded-2xl bg-[#22382c] px-7 py-4 text-center text-[#f4efe4]">
-        <p className="font-serif-display text-4xl">
-          {remainingDays !== null ? Math.abs(remainingDays) : '—'}
-        </p>
-        <p className="text-[11px] uppercase tracking-[0.18em] text-[#c4ad82]">
-          {remainingDays !== null && remainingDays < 0 ? 'Days Passed' : 'Days Remaining'}
-        </p>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -83,25 +86,20 @@ export default function DashboardOverviewPage() {
   const { user, weddings, activeWedding, activeWeddingId } = useAuth();
 
   // Match the existing Services & Decoration access rules.
-  if (!user) return <LoadingNotice />;
+  if (!user) return <LoadingState label="Loading dashboard..." />;
 
   if (!activeWedding || !activeWeddingId) {
     return (
       <div>
-        <PageHeader eyebrow="Welcome" title="Wedding Overview" />
+        <PageHeader title="Wedding overview" />
         {user.role === 'vendor' ? (
-          <div className="rounded-2xl border border-[#e5dfd5] bg-white p-6 text-sm text-[#667067]">
-            No wedding assigned yet. Please contact the wedding owner or agency.
-          </div>
+          <Card>
+            <EmptyState icon={CalendarDays} title="No wedding assigned yet">
+              Please contact the wedding owner or agency to be added to their team.
+            </EmptyState>
+          </Card>
         ) : (
           <EmptyWeddingState />
-        )}
-        {['admin', 'agency', 'couple'].includes(user.role) && (
-          <div className="mt-4">
-            <Link href="/dashboard/weddings" className={btnPrimary}>
-              Create Wedding Profile <ArrowRight className="h-4 w-4" />
-            </Link>
-            </div>
         )}
       </div>
     );
@@ -137,14 +135,8 @@ export default function DashboardOverviewPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Dashboard Overview" title="Wedding Overview" />
-      <div role="alert" className="rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-8 text-center text-[#8e2920]">
-        <AlertTriangle className="mx-auto mb-3 h-7 w-7" />
-        <h2 className="text-xl font-semibold">Access Denied</h2>
-        <p className="mt-2 text-sm">
-          Only the wedding owner, admin or assigned vendors can access this overview.
-        </p>
-      </div>
+      <PageHeader title="Wedding overview" />
+      <AccessDenied>Only the wedding owner, admin or assigned vendors can access this overview.</AccessDenied>
     </div>
   );
 }
@@ -167,10 +159,6 @@ function serviceStats(items: AssignedService[]) {
     pending: items.filter((item) => ['planned', 'booked', 'deposit_paid'].includes(item.status)).length,
     completed: items.filter((item) => item.status === 'completed').length,
   };
-}
-
-function statusLabel(status: string) {
-  return status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { userId: AccountId }) {
@@ -205,70 +193,56 @@ function VendorDashboard({ wedding, weddingId, userId }: DashboardProps & { user
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Vendor Dashboard"
-        title={wedding.title}
-        description="View your assigned wedding services and their progress."
-      />
+      <PageHeader title={wedding.title} description="Your assigned services for this wedding, and how far along they are." />
       <WeddingCountdown wedding={wedding} />
 
       {error ? (
-        <ErrorNotice message={error} />
+        <Notice tone="danger">{error}</Notice>
       ) : services === null ? (
-        <LoadingNotice />
+        <LoadingState label="Loading dashboard..." />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Assigned Services" value={String(stats.assigned)} hint="Services assigned to you" />
-            <StatCard
-              label="Assigned Service Cost"
-              value={fmtCurrency(stats.activeCost, wedding.currency)}
-              hint="Excludes cancelled services"
-              tone="sage"
-            />
-            <StatCard label="Pending Services" value={String(stats.pending)} hint="Planned, booked or deposit paid" />
-            <StatCard label="Completed Services" value={String(stats.completed)} hint="Finished services" />
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard icon={Sparkles} label="Assigned services" value={stats.assigned} hint="Services assigned to you" />
+            <StatCard icon={Wallet} label="Assigned service cost" value={fmtCurrency(stats.activeCost, wedding.currency)} hint="Excludes cancelled services" />
+            <StatCard icon={Clock} label="Pending" value={stats.pending} hint="Planned, booked or deposit paid" />
+            <StatCard icon={CheckCircle2} label="Completed" value={stats.completed} hint="Finished services" />
           </div>
-          <div className="mt-6 overflow-hidden rounded-2xl border border-[#e5dfd5] bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-3 p-5">
-              <h3 className="font-serif-display text-xl text-[#22382c]">My Assigned Services</h3>
-              <Link href="/dashboard/services" className={btnPrimary}>
-                View Services <ArrowRight className="h-4 w-4" />
+          <Card
+            flush
+            className="mt-6"
+            title="My assigned services"
+            actions={
+              <Link href="/dashboard/services" className={btnSecondary}>
+                Update status <ArrowRight className="h-4 w-4" />
               </Link>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-y border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-                  <tr>
-                    <th className="p-3.5">Service</th>
-                    <th className="p-3.5">Category</th>
-                    <th className="p-3.5">Quantity</th>
-                    <th className="p-3.5">Total</th>
-                    <th className="p-3.5">Status</th>
-                  </tr>
+            }
+          >
+            {services.length === 0 ? (
+              <EmptyState icon={Sparkles} title="No services assigned to you yet">
+                The wedding owner assigns services to you from their Services page.
+              </EmptyState>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr><th>Service</th><th>Category</th><th className="num">Quantity</th><th className="num">Total</th><th>Status</th></tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0ebe2]">
-                  {services.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="p-6 text-center text-[#667067]">
-                        No services assigned to you yet.
-                      </td>
-                    </tr>
-                  ) : services.map((item) => (
+                <tbody>
+                  {services.map((item) => (
                     <tr key={item.id}>
-                      <td className="p-3.5 font-medium text-[#22382c]">{item.name}</td>
-                      <td className="p-3.5"><Badge tone="gold">{statusLabel(item.category)}</Badge></td>
-                      <td className="p-3.5">{item.quantity}</td>
-                      <td className="p-3.5 font-medium">{fmtCurrency(Number(item.total_cost), wedding.currency)}</td>
-                      <td className="p-3.5">
-                        <Badge tone={item.status === 'completed' ? 'success' : 'warning'}>{statusLabel(item.status)}</Badge>
+                      <td className="font-medium">{item.name}</td>
+                      <td data-label="Category">{humanize(item.category)}</td>
+                      <td data-label="Quantity" className="num">{item.quantity}</td>
+                      <td data-label="Total" className="num font-medium">{fmtCurrency(Number(item.total_cost), wedding.currency)}</td>
+                      <td data-label="Status">
+                        <span><Badge tone={item.status === 'completed' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'warning'}>{humanize(item.status)}</Badge></span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          </div>
+            )}
+          </Card>
         </>
       )}
     </div>
@@ -299,124 +273,156 @@ function ManagerDashboard({ wedding, weddingId }: DashboardProps) {
   }, [weddingId]);
 
   const budget = summary?.budget;
-  const budgetPct =
-    budget?.plannedBudget > 0
-      ? Math.min(100, Math.max(0, Math.round((budget.totalExpenses / budget.plannedBudget) * 100)))
-      : 0;
+  const planned = Number(budget?.plannedBudget ?? 0);
+  const spent = Number(budget?.totalExpenses ?? 0);
+  const budgetPct = planned > 0 ? Math.max(0, Math.round((spent / planned) * 100)) : 0;
+  const shortages = Number(summary?.stock?.shortage_items ?? 0);
+  const guests = summary?.guests;
 
   return (
     <div>
       <PageHeader
-        eyebrow="Dashboard Overview"
         title={wedding.title}
-        description="Real-time overview pulled directly from your normalized MySQL database."
+        description="Guests, money and deadlines for this wedding at a glance."
+        actions={<Link href="/dashboard/guests" className={btnPrimary}><Users className="h-4 w-4" /> Manage guests</Link>}
       />
       <WeddingCountdown wedding={wedding} />
 
       {error ? (
-        <ErrorNotice message={error} />
+        <Notice tone="danger">{error}</Notice>
       ) : summary === null ? (
-        <LoadingNotice />
+        <LoadingState label="Loading dashboard..." />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {budget?.overBudget && (
+            <Notice tone="danger">
+              Expenses are {fmtCurrency(spent - planned, wedding.currency)} over your planned budget.{' '}
+              <Link href="/dashboard/budget" className="underline">Review budget</Link>
+            </Notice>
+          )}
+          {shortages > 0 && (
+            <Notice tone="warning">
+              {shortages} stock {shortages === 1 ? 'item has' : 'items have'} a shortage.{' '}
+              <Link href="/dashboard/stock" className="underline">Open stock</Link>
+            </Notice>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
-            label="Guests / RSVP Yes"
-              value={`${summary?.guests?.rsvp_yes ?? 0} / ${summary?.guests?.total_invites ?? 0}`}
-              hint={`${summary?.guests?.checked_in_count ?? 0} checked in · ${summary?.guests?.confirmed_pax ?? 0} pax`}
+              icon={Users}
+              label="Confirmed guests"
+              value={Number(guests?.confirmed_pax ?? 0).toLocaleString('en-US')}
+              hint={`${guests?.rsvp_yes ?? 0} of ${guests?.total_invites ?? 0} invitations · ${guests?.checked_in_count ?? 0} checked in`}
             />
             <StatCard
-              label="Planned Budget"
+              icon={Wallet}
+              label="Planned budget"
               value={fmtCurrency(budget?.plannedBudget ?? wedding.budget, wedding.currency)}
               hint={`${budgetPct}% used`}
-              tone="sage"
             />
             <StatCard
-              label="Total Expenses"
-              value={fmtCurrency(budget?.totalExpenses ?? 0, wedding.currency)}
-              hint={`Paid: ${fmtCurrency(budget?.totalPaid ?? 0, wedding.currency)}`}
+              icon={Receipt}
+              label="Total expenses"
+              value={fmtCurrency(spent, wedding.currency)}
+              hint={`${fmtCurrency(budget?.totalPaid ?? 0, wedding.currency)} paid so far`}
               tone={budget?.overBudget ? 'alert' : 'default'}
             />
             <StatCard
-              label="Confirmed Gifts"
+              icon={Gift}
+              label="Confirmed gifts"
               value={fmtCurrency(budget?.totalGifts ?? 0, wedding.currency)}
-              hint={`Net: ${fmtCurrency(budget?.netAfterGifts ?? 0, wedding.currency)}`}
+              hint={`Net after expenses: ${fmtCurrency(budget?.netAfterGifts ?? 0, wedding.currency)}`}
             />
           </div>
 
-           {(budget?.overBudget || Number(summary?.stock?.shortage_items) > 0) && (
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {budget?.overBudget && (
-                <div className="flex items-center gap-3 rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-4 text-sm text-[#8e2920]">
-                  <AlertTriangle className="h-5 w-5 shrink-0" />
-                  <span>Budget exceeded! Expenses are higher than your planned wedding budget.</span>
-                </div>
-              )}
-              {Number(summary?.stock?.shortage_items) > 0 && (
-                <div className="flex items-center gap-3 rounded-2xl border border-[#ebd7a4] bg-[#fbf5e4] p-4 text-sm text-[#7f590e]">
-                  <AlertTriangle className="h-5 w-5 shrink-0" />
-                  <span>{summary.stock.shortage_items} stock item(s) have a shortage.</span>
-                </div>
-              )}
-            </div>
-          )}
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <Card title="Invitation replies" description={`${guests?.total_invites ?? 0} invitations in total`}>
+              <RsvpBar
+                yes={Number(guests?.rsvp_yes ?? 0)}
+                pending={Number(guests?.rsvp_pending ?? 0)}
+                no={Number(guests?.rsvp_no ?? 0)}
+              />
+            </Card>
 
-          <div className="mt-6 grid gap-5 lg:grid-cols-2">
-            <div className="rounded-2xl border border-[#e5dfd5] bg-white p-6">
-              <div className="flex items-center justify-between">
-                <h3 className="font-serif-display text-xl text-[#22382c]">Budget Progress</h3>
-                <span className="text-xs font-medium text-[#5d685f]">{budgetPct}%</span>
-              </div>
-              <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#efeae0]">
-                <div
-                  className={`h-full rounded-full transition-all ${budget?.overBudget ? 'bg-[#a8382e]' : 'bg-[#45634f]'}`}
-                  style={{ width: `${budgetPct}%` }}
-                />
-              </div>
-              <div className="mt-5 grid grid-cols-3 gap-3 text-center text-sm">
-                <div className="rounded-xl bg-[#f7f4ef] p-3">
-                  <p className="text-xs text-[#667067]">Services</p>
-                  <p className="mt-1 font-semibold text-[#22382c]">{summary?.services?.total_services ?? 0}</p>
-                </div>
-                <div className="rounded-xl bg-[#f7f4ef] p-3">
-                  <p className="text-xs text-[#667067]">Tables</p>
-                  <p className="mt-1 font-semibold text-[#22382c]">{summary?.tables?.total_tables ?? 0}</p>
-                </div>
-                <div className="rounded-xl bg-[#f7f4ef] p-3">
-                  <p className="text-xs text-[#667067]">Photos</p>
-                  <p className="mt-1 font-semibold text-[#22382c]">{summary?.gallery?.total_photos ?? 0}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[#e5dfd5] bg-white p-6">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="font-serif-display text-xl text-[#22382c]">Upcoming Reminders</h3>
-                <Link href="/dashboard/reminders" className="text-xs font-medium text-[#45634f] hover:underline">
-                  Manage →
-                </Link>
-              </div>
-              {!summary?.upcomingReminders?.length ? (
-                <p className="text-sm text-[#667067]">No upcoming reminders scheduled.</p>
-              ) : (
-                <ul className="space-y-2.5">
-                  {summary.upcomingReminders.map((r: any) => (
-                    <li key={r.id} className="flex items-center justify-between rounded-xl bg-[#f7f4ef] px-4 py-2.5 text-sm">
-                      <div>
-                        <p className="font-medium text-[#22382c]">{r.title}</p>
-                        <p className="text-xs text-[#667067]">
-                          {r.event_date} {r.event_time ? `· ${r.event_time}` : ''}
-                        </p>
-                      </div>
-                      <Badge tone={r.status === 'sent' ? 'success' : 'warning'}>{r.status}</Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <Card
+              title="Budget used"
+              description={`${fmtCurrency(spent, wedding.currency)} of ${fmtCurrency(planned, wedding.currency)}`}
+              actions={<span className="text-2xl font-semibold tabular-nums">{budgetPct}%</span>}
+            >
+              <Meter value={budgetPct} label="Budget used" danger={budget?.overBudget} />
+              <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
+                {[
+                  ['Services', summary?.services?.total_services],
+                  ['Tables', summary?.tables?.total_tables],
+                  ['Photos', summary?.gallery?.total_photos],
+                ].map(([label, count]) => (
+                  <div key={label}>
+                    <dt className="text-muted">{label}</dt>
+                    <dd className="text-lg font-semibold tabular-nums">{count ?? 0}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
           </div>
-          </>
+
+          <Card
+            flush
+            className="mt-6"
+            title="Upcoming reminders"
+            actions={<Link href="/dashboard/reminders" className={btnGhost}>Manage <ArrowRight className="h-4 w-4" /></Link>}
+          >
+            {!summary?.upcomingReminders?.length ? (
+              <EmptyState icon={CalendarDays} title="Nothing scheduled">
+                Add fittings, payments and rehearsals as reminders so nobody forgets them.
+              </EmptyState>
+            ) : (
+              <ul className="divide-y divide-line border-t border-line">
+                {summary.upcomingReminders.map((r: any) => (
+                  <li key={r.id} className="flex items-center justify-between gap-4 px-5 py-3.5 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium">{r.title}</p>
+                      <p className="text-muted">{fmtDate(r.event_date)}{r.event_time ? ` · ${r.event_time}` : ''}</p>
+                    </div>
+                    <Badge tone={r.status === 'sent' ? 'success' : 'warning'}>{r.status}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </>
       )}
+    </div>
+  );
+}
+
+function RsvpBar({ yes, pending, no }: { yes: number; pending: number; no: number }) {
+  const total = yes + pending + no;
+  const rows = [
+    { label: 'Attending', count: yes, color: 'bg-mark-yes' },
+    { label: 'Waiting', count: pending, color: 'bg-mark-pending' },
+    { label: 'Declined', count: no, color: 'bg-mark-no' },
+  ];
+  return (
+    <div>
+      <div className="flex h-4 gap-0.5" aria-hidden="true">
+        {total === 0
+          ? <div className="flex-1 rounded bg-sunken" />
+          : rows.filter((r) => r.count > 0).map((r) => (
+            <div key={r.label} title={`${r.label}: ${r.count}`} className={`min-w-1 rounded ${r.color}`} style={{ flexGrow: r.count, flexBasis: 0 }} />
+          ))}
+      </div>
+      <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
+        {rows.map((r) => (
+          <div key={r.label}>
+            <dt className="flex items-center gap-1.5 text-muted">
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${r.color}`} aria-hidden="true" /> {r.label}
+            </dt>
+            <dd className="text-lg font-semibold tabular-nums">
+              {r.count} {total > 0 && <span className="text-sm font-normal text-muted">{Math.round((r.count / total) * 100)}%</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

@@ -1,20 +1,33 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Inbox, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, fmtCurrency } from '@/lib/api';
-import { Badge, PageHeader, btnDanger, btnPrimary, inputCls } from '@/components/ui';
+import { useAction } from '@/components/use-api';
+import { apiFetch, errorMessage, fmtCurrency, humanize } from '@/lib/api';
+import {
+  AccessDenied, Badge, Card, EmptyState, Field, LoadingState, Notice, PageHeader,
+  btnDanger, btnPrimary, inputCls, useConfirm,
+} from '@/components/ui';
+
+const TABS = [
+  ['users', 'Users'],
+  ['orders', 'Orders'],
+  ['packages', 'Packages'],
+  ['cms', 'Website copy'],
+] as const;
 
 export default function AdminCmsPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'users' | 'orders' | 'packages' | 'cms'>('users');
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>('users');
   const [users, setUsers] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [packages, setPackages] = useState<any[]>([]);
   const [heroForm, setHeroForm] = useState({ title: '', subtitle: '', body: '' });
-  const [msg, setMsg] = useState('');
-  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const { busy, error, message, run, clear } = useAction();
+  const confirm = useConfirm();
 
   const load = useCallback(async () => {
     if (user?.role !== 'admin') return;
@@ -29,170 +42,185 @@ export default function AdminCmsPage() {
     setPackages(p);
     const hero = cms.find((c) => c.page_key === 'hero');
     if (hero) setHeroForm({ title: hero.title || '', subtitle: hero.subtitle || '', body: hero.body || '' });
+    setLoaded(true);
+    setLoadError('');
   }, [user?.role]);
 
-  useEffect(() => {
-    load().catch((e) => setError(e.message));
+  const reload = useCallback(() => {
+    load().catch((e: unknown) => setLoadError(errorMessage(e)));
   }, [load]);
 
+  useEffect(() => { reload(); }, [reload]);
+
   if (user?.role !== 'admin') {
-    return (
-      <div className="rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-8 text-center text-[#8e2920]">
-        Admin access required for User Management &amp; CMS.
-      </div>
-    );
+    return <AccessDenied>Only admins can manage users, orders, packages and website copy.</AccessDenied>;
   }
+
+  // Reload after failures too, so a rejected change does not stay on screen.
+  const patch = async (path: string, body: object, done: string) => {
+    await run(async () => {
+      await apiFetch(path, { method: 'PATCH', body: JSON.stringify(body) });
+      return done;
+    });
+    reload();
+  };
+
+  const remove = async (path: string, title: string, body: string, confirmLabel: string) => {
+    if (!(await confirm({ title, body, confirmLabel }))) return;
+    if (await run(async () => {
+      await apiFetch(path, { method: 'DELETE' });
+      return 'Deleted.';
+    })) reload();
+  };
 
   return (
     <div>
       <PageHeader
         eyebrow="Scope #11 & #13"
-        title="Admin, User Management & CMS"
-        description="Control user roles, review Sales Website bookings, manage packages, and edit landing page copy."
+        title="Admin, Users & CMS"
+        description="Accounts and roles, booking inquiries, packages and the sales website headline."
       />
-      {error && <div className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">{error}</div>}
-      {msg && <div className="mb-4 rounded-xl border border-[#cde0d0] bg-[#e9f3ea] p-3 text-sm text-[#285437]">{msg}</div>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {loadError && <Notice tone="danger">Could not load admin data: {loadError} <button type="button" className="underline" onClick={reload}>Retry</button></Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
 
-      <div className="mb-5 flex flex-wrap gap-2">
-        {(['users', 'orders', 'packages', 'cms'] as const).map((t) => (
+      <div className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
+        {TABS.map(([value, text]) => (
           <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`rounded-xl px-4 py-2 text-sm font-medium capitalize cursor-pointer ${
-              tab === t ? 'bg-[#22382c] text-white' : 'border border-[#d8d2c7] bg-white text-[#2c352f]'
-            }`}
+            key={value}
+            type="button"
+            aria-pressed={tab === value}
+            onClick={() => { clear(); setTab(value); }}
+            className={`-mb-px min-h-11 shrink-0 border-b-2 px-4 text-sm font-medium -outline-offset-2 ${tab === value ? 'border-brand text-brand-strong' : 'border-transparent text-muted hover:text-ink'}`}
           >
-            {t}
+            {text}
+            {loaded && value === 'users' && ` (${users.length})`}
+            {loaded && value === 'orders' && ` (${orders.length})`}
           </button>
         ))}
       </div>
 
-      {tab === 'users' && (
-        <div className="overflow-x-auto rounded-2xl border border-[#e5dfd5] bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-              <tr><th className="p-3.5">User</th><th className="p-3.5">Role</th><th className="p-3.5">Status</th><th className="p-3.5" /></tr>
-            </thead>
-            <tbody className="divide-y divide-[#f0ebe2]">
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="p-3.5">
-                    <p className="font-medium text-[#22382c]">{u.full_name}</p>
-                    <p className="text-xs text-[#667067]">{u.email}</p>
-                  </td>
-                  <td className="p-3.5">
-                    <select
-                      className="rounded-lg border border-[#d8d2c7] bg-white px-2 py-1 text-xs"
-                      value={u.role}
-                      onChange={async (e) => {
-                        await apiFetch(`/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ role: e.target.value }) });
-                        load();
-                      }}
-                    >
-                      {['admin', 'couple', 'agency', 'vendor', 'guest'].map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
-                  </td>
-                  <td className="p-3.5">
-                    <select
-                      className="rounded-lg border border-[#d8d2c7] bg-white px-2 py-1 text-xs"
-                      value={u.status}
-                      onChange={async (e) => {
-                        await apiFetch(`/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ status: e.target.value }) });
-                        load();
-                      }}
-                    >
-                      <option value="active">active</option>
-                      <option value="suspended">suspended</option>
-                    </select>
-                  </td>
-                  <td className="p-3.5">
-                    {u.id !== user.id && (
-                      <button className={btnDanger} onClick={async () => { await apiFetch(`/users/${u.id}`, { method: 'DELETE' }); load(); }}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {!loaded ? (!loadError && <LoadingState label="Loading admin data..." />) : (
+        <>
+          {tab === 'users' && (
+            <Card flush>
+              <table className="data-table">
+                <thead><tr><th>User</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <td>
+                        <p className="font-medium">{u.full_name}{u.id === user.id && <span className="font-normal text-muted"> (you)</span>}</p>
+                        <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{u.email}</p>
+                      </td>
+                      <td data-label="Role">
+                        <span>
+                          <select aria-label={`Role for ${u.full_name}`} className="select-sm" disabled={busy} value={u.role}
+                            onChange={(e) => void patch(`/users/${u.id}`, { role: e.target.value }, `${u.full_name} is now ${e.target.value}.`)}>
+                            {['admin', 'couple', 'agency', 'vendor', 'guest'].map((r) => <option key={r} value={r}>{humanize(r)}</option>)}
+                          </select>
+                        </span>
+                      </td>
+                      <td data-label="Status">
+                        <span>
+                          <select aria-label={`Status for ${u.full_name}`} className="select-sm" disabled={busy} value={u.status}
+                            onChange={(e) => void patch(`/users/${u.id}`, { status: e.target.value }, `${u.full_name} is now ${e.target.value}.`)}>
+                            <option value="active">Active</option>
+                            <option value="suspended">Suspended</option>
+                          </select>
+                        </span>
+                      </td>
+                      <td>
+                        {u.id !== user.id && (
+                          <div className="flex sm:justify-end">
+                            <button type="button" className={btnDanger} disabled={busy} aria-label={`Delete ${u.full_name}`} title="Delete"
+                              onClick={() => void remove(`/users/${u.id}`, `Delete ${u.full_name}?`, 'This also permanently deletes every wedding they own, with its guests, budget and gifts. To only block sign-in, suspend them instead.', 'Delete user')}>
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
 
-      {tab === 'orders' && (
-        <div className="overflow-x-auto rounded-2xl border border-[#e5dfd5] bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-              <tr><th className="p-3.5">Customer</th><th className="p-3.5">Package</th><th className="p-3.5">Amount</th><th className="p-3.5">Status</th></tr>
-            </thead>
-            <tbody className="divide-y divide-[#f0ebe2]">
-              {orders.length === 0 && <tr><td colSpan={4} className="p-6 text-center text-[#667067]">No sales inquiries yet.</td></tr>}
-              {orders.map((o) => (
-                <tr key={o.id}>
-                  <td className="p-3.5">
-                    <p className="font-medium text-[#22382c]">{o.customer_name}</p>
-                    <p className="text-xs text-[#667067]">{o.email} · {o.phone}</p>
-                  </td>
-                  <td className="p-3.5">{o.package_name || 'General'}</td>
-                  <td className="p-3.5">{fmtCurrency(o.amount)}</td>
-                  <td className="p-3.5">
-                    <select
-                      className="rounded-lg border border-[#d8d2c7] bg-white px-2 py-1 text-xs"
-                      value={o.status}
-                      onChange={async (e) => {
-                        await apiFetch(`/admin/orders/${o.id}`, { method: 'PATCH', body: JSON.stringify({ status: e.target.value }) });
-                        load();
-                      }}
-                    >
-                      {['new', 'contacted', 'paid', 'closed', 'cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+          {tab === 'orders' && (
+            <Card flush>
+              {orders.length === 0 ? (
+                <EmptyState icon={Inbox} title="No booking inquiries yet">Requests from the sales website will arrive here.</EmptyState>
+              ) : (
+                <table className="data-table">
+                  <thead><tr><th>Customer</th><th>Package</th><th className="num">Amount</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {orders.map((o) => (
+                      <tr key={o.id}>
+                        <td>
+                          <p className="font-medium">{o.customer_name}</p>
+                          <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{[o.email, o.phone].filter(Boolean).join(' · ')}</p>
+                        </td>
+                        <td data-label="Package">{o.package_name || 'General'}</td>
+                        <td data-label="Amount" className="num">{fmtCurrency(o.amount)}</td>
+                        <td data-label="Status">
+                          <span>
+                            <select aria-label={`Status of ${o.customer_name}'s inquiry`} className="select-sm" disabled={busy} value={o.status}
+                              onChange={(e) => void patch(`/admin/orders/${o.id}`, { status: e.target.value }, 'Order status updated.')}>
+                              {['new', 'contacted', 'paid', 'closed', 'cancelled'].map((s) => <option key={s} value={s}>{humanize(s)}</option>)}
+                            </select>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+          )}
 
-      {tab === 'packages' && (
-        <div className="grid gap-4 md:grid-cols-3">
-          {packages.map((p) => (
-            <div key={p.id} className="rounded-2xl border border-[#e5dfd5] bg-white p-5">
-              <div className="flex justify-between">
-                <h3 className="font-serif-display text-2xl text-[#22382c]">{p.name}</h3>
-                <Badge tone={p.is_featured ? 'gold' : 'neutral'}>{p.audience}</Badge>
-              </div>
-              <p className="mt-1 text-lg font-semibold text-[#45634f]">{fmtCurrency(p.price, p.currency)}</p>
-              <p className="mt-2 text-xs text-[#5d685f]">{p.tagline}</p>
-              <button
-                className={`${btnDanger} mt-4`}
-                onClick={async () => {
-                  await apiFetch(`/admin/packages/${p.id}`, { method: 'DELETE' });
-                  load();
+          {tab === 'packages' && (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {packages.map((p) => (
+                <Card key={p.id}>
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="text-lg font-semibold">{p.name}</h2>
+                    <Badge tone={p.is_featured ? 'gold' : 'neutral'}>{p.is_featured ? 'Popular' : p.audience}</Badge>
+                  </div>
+                  <p className="mt-1 text-2xl font-semibold tracking-tight">{fmtCurrency(p.price, p.currency)}</p>
+                  <p className="mt-2 text-sm text-muted">{p.tagline}</p>
+                  <div className="-mb-2 -ml-2.5 mt-3">
+                    <button type="button" className={btnDanger} disabled={busy}
+                      onClick={() => void remove(`/admin/packages/${p.id}`, `Delete the ${p.name} package?`, 'It will disappear from the sales website. This cannot be undone.', 'Delete package')}>
+                      <Trash2 className="h-4 w-4" /> Delete
+                    </button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {tab === 'cms' && (
+            <Card title="Sales website headline" description="The first thing visitors read." className="max-w-2xl">
+              <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  // No reload here: a failed save must not wipe what was typed.
+                  void run(async () => {
+                    await apiFetch('/admin/cms/hero', { method: 'PATCH', body: JSON.stringify(heroForm) });
+                    return 'Sales website updated.';
+                  });
                 }}
               >
-                <Trash2 className="h-3.5 w-3.5" /> Delete
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {tab === 'cms' && (
-        <form
-          className="max-w-2xl rounded-2xl border border-[#e5dfd5] bg-white p-6 space-y-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            await apiFetch('/admin/cms/hero', { method: 'PATCH', body: JSON.stringify(heroForm) });
-            setMsg('Sales Website Hero content updated!');
-          }}
-        >
-          <h3 className="font-serif-display text-2xl text-[#22382c]">Sales Website Hero Content</h3>
-          <input className={inputCls} required placeholder="Headline" value={heroForm.title} onChange={(e) => setHeroForm({ ...heroForm, title: e.target.value })} />
-          <input className={inputCls} placeholder="Subtitle" value={heroForm.subtitle} onChange={(e) => setHeroForm({ ...heroForm, subtitle: e.target.value })} />
-          <textarea className={inputCls} rows={4} placeholder="Body text" value={heroForm.body} onChange={(e) => setHeroForm({ ...heroForm, body: e.target.value })} />
-          <button type="submit" className={btnPrimary}>Save CMS Content</button>
-        </form>
+                <Field label="Headline *"><input className={inputCls} required value={heroForm.title} onChange={(e) => setHeroForm({ ...heroForm, title: e.target.value })} /></Field>
+                <Field label="Subtitle"><input className={inputCls} value={heroForm.subtitle} onChange={(e) => setHeroForm({ ...heroForm, subtitle: e.target.value })} /></Field>
+                <Field label="Body text"><textarea className={inputCls} rows={4} value={heroForm.body} onChange={(e) => setHeroForm({ ...heroForm, body: e.target.value })} /></Field>
+                <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving...' : 'Save changes'}</button>
+              </form>
+            </Card>
+          )}
+        </>
       )}
     </div>
   );

@@ -63,3 +63,26 @@ export function daysUntil(dateStr?: string | null): number | null {
   today.setHours(0, 0, 0, 0);
   return Math.ceil((target.getTime() - today.getTime()) / 86400000);
 }
+
+/** "2027-02-14" -> "Sun, 14 Feb 2027". Falls back to the raw value if it is not a date. */
+export function fmtDate(dateStr?: string | null): string {
+  if (!dateStr) return '—';
+  const date = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return dateStr;
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+  }).format(date);
+}
+
+/** "deposit_paid" -> "Deposit paid". */
+export function humanize(value?: string | null): string {
+  if (!value) return '—';
+  if (value === 'mc') return 'MC';
+  if (value === 'khqr') return 'KHQR';
+  const text = value.replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function errorMessage(error: unknown, fallback = 'Request failed. Please try again.'): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}

@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Trash2, AlertTriangle } from 'lucide-react';
+import { PiggyBank, Plus, Receipt, Trash2, Wallet, WalletCards } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, fmtCurrency } from '@/lib/api';
-import { Badge, EmptyWeddingState, PageHeader, StatCard, btnDanger, btnPrimary, inputCls } from '@/components/ui';
+import { apiFetch, errorMessage, fmtCurrency, fmtDate, humanize } from '@/lib/api';
+import {
+  AccessDenied, Badge, Card, Drawer, EmptyState, EmptyWeddingState, Field, LoadingState, Meter, Notice, PageHeader, StatCard,
+  btnDanger, btnPrimary, btnSecondary, inputCls, useConfirm,
+} from '@/components/ui';
 
 const BLANK_FORM = {
   category: 'Venue',
@@ -20,32 +23,12 @@ function hasBudgetPermission(role: string, accessRole?: string): boolean {
     ((role === 'couple' || role === 'agency') && accessRole === 'owner');
 }
 
-function ErrorNotice({ message }: { message: string }) {
-  return (
-    <div role="alert" className="mb-5 flex items-center gap-2 rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-4 text-sm text-[#8e2920]">
-      <AlertTriangle className="h-5 w-5 shrink-0" />
-      <span>{message}</span>
-    </div>
-  );
-}
-
-function AccessDenied() {
-  return (
-    <div className="rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-8 text-center text-[#8e2920]" role="alert">
-      <AlertTriangle className="mx-auto mb-3 h-7 w-7" />
-      <h2 className="mb-2 text-xl font-semibold">Access Denied</h2>
-      <p>You do not have permission to access budget and expenses.</p>
-      <p className="mt-1 text-sm">Only the wedding owner or admin can access this page.</p>
-    </div>
-  );
-}
-
 export default function BudgetPage() {
   const { user, weddings, activeWeddingId } = useAuth();
   const selectedWedding = weddings.find((w) => String(w.id) === String(activeWeddingId));
 
   if (!user) {
-    return <div role="status" className="p-6 text-[#667067]">Loading account...</div>;
+    return <LoadingState label="Loading account..." />;
   }
 
   const roleCanManage =
@@ -56,24 +39,16 @@ export default function BudgetPage() {
   const canManageBudget = Boolean(activeWeddingId) &&
     hasBudgetPermission(user.role, selectedWedding?.access_role);
 
-  return (
-    <div>
-      <PageHeader
-        eyebrow="Scope #7"
-        title="Budget & Expense Management"
-        description="Monitor planned budget, actual expenses, paid deposits, and over-budget alerts."
-      />
+  if (!canManageBudget) {
+    return (
+      <div>
+        <PageHeader eyebrow="Scope #7" title="Budget & Expenses" />
+        <AccessDenied>Only the wedding owner or admin can see the budget and expenses.</AccessDenied>
+      </div>
+    );
+  }
 
-      {canManageBudget ? (
-        <BudgetWorkspace
-          key={`${user.id}:${user.role}:${activeWeddingId}`}
-          weddingId={String(activeWeddingId)}
-        />
-         ) : (
-        <AccessDenied />
-      )}
-    </div>
-  );
+  return <BudgetWorkspace key={`${user.id}:${user.role}:${activeWeddingId}`} weddingId={String(activeWeddingId)} />;
 }
 
 // Only mounted for an authorized role and wedding. Changing the account or
@@ -86,8 +61,10 @@ function BudgetWorkspace({ weddingId }: { weddingId: string }) {
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
+  const confirm = useConfirm();
 
-   useEffect(() => {
+  useEffect(() => {
     let cancelled = false;
 
     const load = async () => {
@@ -113,136 +90,161 @@ function BudgetWorkspace({ weddingId }: { weddingId: string }) {
     };
   }, [weddingId, revision]);
 
-  if (loading) {
-    return (
-      <div role="status" className="rounded-2xl border border-[#e5dfd5] bg-white p-6 text-center text-[#667067]">
-        Loading budget and expenses...
-      </div>
-    );
-  }
+  const reload = () => setRevision((n) => n + 1);
+
+  const addExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setActionError('');
+    setBusy(true);
+    try {
+      await apiFetch(`/weddings/${weddingId}/expenses`, {
+        method: 'POST',
+        body: JSON.stringify({
+          category: form.category,
+          title: form.title,
+          amount: Number(form.amount) || 0,
+          paidAmount: Number(form.paidAmount) || 0,
+          dueDate: form.dueDate || undefined,
+          status: form.status,
+        }),
+      });
+      setForm({ ...BLANK_FORM });
+      setFormOpen(false);
+      reload();
+    } catch (error) {
+      setActionError(errorMessage(error, 'Unable to add expense.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeExpense = async (item: any) => {
+    if (busy) return;
+    if (!(await confirm({ title: `Delete ${item.title}?`, body: 'It will be removed from your totals. This cannot be undone.', confirmLabel: 'Delete expense' }))) return;
+    setActionError('');
+    setBusy(true);
+    try {
+      await apiFetch(`/weddings/${weddingId}/expenses/${item.id}`, { method: 'DELETE' });
+      reload();
+    } catch (error) {
+      setActionError(errorMessage(error, 'Unable to delete expense.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const closeForm = () => { setFormOpen(false); setActionError(''); };
+  const addButton = (
+    <button type="button" className={btnPrimary} onClick={() => { setActionError(''); setFormOpen(true); }}>
+      <Plus className="h-4 w-4" /> Add expense
+    </button>
+  );
+  const header = (
+    <PageHeader
+      eyebrow="Scope #7"
+      title="Budget & Expenses"
+      description="What you planned, what it costs, and what is still to pay."
+      actions={data && addButton}
+    />
+  );
+
+  if (loading) return <div>{header}<LoadingState label="Loading budget and expenses..." /></div>;
 
   if (loadError || !data) {
     return (
       <div>
-        <ErrorNotice message={loadError || 'Unable to load budget and expenses.'} />
-        <button type="button" className={btnPrimary} onClick={() => setRevision((n) => n + 1)}>Try Again</button>
+        {header}
+        <Notice tone="danger">
+          {loadError || 'Unable to load budget and expenses.'} <button type="button" className="underline" onClick={reload}>Try again</button>
+        </Notice>
       </div>
     );
   }
 
   const cur = data.currency || 'USD';
+  const planned = Number(data.budget) || 0;
+  const used = planned > 0 ? Math.round((Number(data.totalExpenses) / planned) * 100) : 0;
 
   return (
     <div>
-      {actionError && <ErrorNotice message={actionError} />}
-
-      <div className="mb-5 grid gap-4 sm:grid-cols-4">
-        <StatCard label="Planned Budget" value={fmtCurrency(data.budget, cur)} tone="sage" />
-        <StatCard label="Total Expenses" value={fmtCurrency(data.totalExpenses, cur)} tone={data.overBudget ? 'alert' : 'default'} />
-        <StatCard label="Total Paid" value={fmtCurrency(data.totalPaid, cur)} />
-        <StatCard label="Balance Remaining" value={fmtCurrency(data.remainingBalance, cur)} />
-      </div>
-
-       {data.overBudget && (
-        <div className="mb-5 flex items-center gap-2 rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-4 text-sm text-[#8e2920]">
-          <AlertTriangle className="h-5 w-5" />
-          Warning: Expenses exceed your planned budget by {fmtCurrency(Math.abs(data.budgetVariance), cur)}.
-        </div>
+      {header}
+      {actionError && !formOpen && <Notice tone="danger">{actionError}</Notice>}
+      {data.overBudget && (
+        <Notice tone="danger">Expenses exceed your planned budget by {fmtCurrency(Math.abs(data.budgetVariance), cur)}.</Notice>
       )}
 
-      <form
-        className="rounded-2xl border border-[#e5dfd5] bg-white p-5"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          setActionError('');
-          setBusy(true);
-          try {
-            await apiFetch(`/weddings/${weddingId}/expenses`, {
-              method: 'POST',
-              body: JSON.stringify({
-                category: form.category,
-                title: form.title,
-                amount: Number(form.amount) || 0,
-                paidAmount: Number(form.paidAmount) || 0,
-                dueDate: form.dueDate || undefined,
-                status: form.status,
-              }),
-            });
-            setForm({ ...BLANK_FORM });
-            setRevision((n) => n + 1);
-          } catch (error) {
-                setActionError(error instanceof Error ? error.message : 'Unable to add expense.');
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <div className="grid gap-3 sm:grid-cols-6">
-          <input className={inputCls} aria-label="Expense category" placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
-          <input className={inputCls} aria-label="Expense title" required placeholder="Expense title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-          <input className={inputCls} aria-label="Expense amount" type="number" min="0" step="0.01" required placeholder="Amount *" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-          <input className={inputCls} aria-label="Paid amount" type="number" min="0" step="0.01" placeholder="Paid" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: e.target.value })} />
-          <input className={inputCls} aria-label="Due date" type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
-          <button disabled={busy} type="submit" className={btnPrimary}>{busy ? 'Please wait...' : 'Add Expense'}</button>
-        </div>
-      </form>
-
-      <div className="mt-5 overflow-x-auto rounded-2xl border border-[#e5dfd5] bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-            <tr>
-              <th className="p-3.5">Title</th>
-              <th className="p-3.5">Category</th>
-              <th className="p-3.5">Amount</th>
-              <th className="p-3.5">Paid</th>
-                <th className="p-3.5">Due Date</th>
-              <th className="p-3.5">Status</th>
-              <th className="p-3.5" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#f0ebe2]">
-            {!data.items?.length && <tr><td colSpan={7} className="p-6 text-center text-[#667067]">No expenses recorded.</td></tr>}
-            {data.items?.map((item: any) => (
-              <tr key={item.id}>
-                <td className="p-3.5 font-medium text-[#22382c]">{item.title}</td>
-                <td className="p-3.5"><Badge>{item.category}</Badge></td>
-                <td className="p-3.5">{fmtCurrency(item.amount, cur)}</td>
-                <td className="p-3.5">{fmtCurrency(item.paid_amount, cur)}</td>
-                <td className="p-3.5">{item.due_date || '—'}</td>
-                <td className="p-3.5">
-                  <Badge tone={item.status === 'paid' ? 'success' : item.status === 'overdue' ? 'danger' : 'warning'}>
-                    {item.status}
-                  </Badge>
-                </td>
-                <td className="p-3.5">
-                  <button
-                    type="button"
-                    aria-label={`Delete expense ${item.title}`}
-                    disabled={busy}
-                    className={btnDanger}
-                    onClick={async () => {
-                      if (busy || !window.confirm('Delete this expense?')) return;
-                      setActionError('');
-                            setBusy(true);
-                      try {
-                        await apiFetch(`/weddings/${weddingId}/expenses/${item.id}`, { method: 'DELETE' });
-                        setRevision((n) => n + 1);
-                      } catch (error) {
-                        setActionError(error instanceof Error ? error.message : 'Unable to delete expense.');
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard icon={Wallet} label="Planned budget" value={fmtCurrency(data.budget, cur)} />
+        <StatCard icon={Receipt} label="Total expenses" value={fmtCurrency(data.totalExpenses, cur)} tone={data.overBudget ? 'alert' : 'default'} />
+        <StatCard icon={WalletCards} label="Paid so far" value={fmtCurrency(data.totalPaid, cur)} />
+        <StatCard icon={PiggyBank} label="Balance remaining" value={fmtCurrency(data.remainingBalance, cur)} />
       </div>
+
+      {planned > 0 && (
+        <Card className="mt-6">
+          <div className="mb-3 flex items-baseline justify-between text-sm">
+            <span className="font-medium">Budget used</span>
+            <span className="font-semibold tabular-nums">{used}%</span>
+          </div>
+          <Meter value={used} label="Budget used" danger={data.overBudget} />
+        </Card>
+      )}
+
+      <Card flush title="Expenses" className="mt-6">
+        {!data.items?.length ? (
+          <EmptyState icon={Receipt} title="No expenses yet" action={addButton}>Record deposits and bills to see how much of the budget is left.</EmptyState>
+        ) : (
+          <table className="data-table">
+            <thead><tr><th>Expense</th><th className="num">Amount</th><th className="num">Paid</th><th>Due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {data.items.map((item: any) => (
+                <tr key={item.id}>
+                  <td>
+                    <p className="font-medium">{item.title}</p>
+                    <p className="text-[13px] text-muted">{humanize(item.category)}</p>
+                  </td>
+                  <td data-label="Amount" className="num font-medium">{fmtCurrency(item.amount, cur)}</td>
+                  <td data-label="Paid" className="num">{fmtCurrency(item.paid_amount, cur)}</td>
+                  <td data-label="Due" className="sm:whitespace-nowrap">{fmtDate(item.due_date)}</td>
+                  <td data-label="Status"><span><Badge tone={item.status === 'paid' ? 'success' : item.status === 'overdue' ? 'danger' : 'warning'}>{humanize(item.status)}</Badge></span></td>
+                  <td>
+                    <div className="flex sm:justify-end">
+                      <button type="button" aria-label={`Delete expense ${item.title}`} title="Delete" disabled={busy} className={btnDanger} onClick={() => void removeExpense(item)}>
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      <Drawer open={formOpen} onClose={closeForm} title="Add expense" error={actionError}>
+        <form onSubmit={addExpense} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Title *" className="sm:col-span-2">
+            <input className={inputCls} required placeholder="Ballroom deposit" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          </Field>
+          <Field label="Category">
+            <input className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
+          </Field>
+          <Field label="Due date">
+            <input className={inputCls} type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+          </Field>
+          <Field label={`Amount (${cur}) *`}>
+            <input className={inputCls} type="number" min="0" step="0.01" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+          </Field>
+          <Field label={`Already paid (${cur})`}>
+            <input className={inputCls} type="number" min="0" step="0.01" value={form.paidAmount} onChange={(e) => setForm({ ...form, paidAmount: e.target.value })} />
+          </Field>
+          <div className="mt-2 flex gap-2 sm:col-span-2">
+            <button disabled={busy} type="submit" className={btnPrimary}>{busy ? 'Saving...' : 'Add expense'}</button>
+            <button type="button" className={btnSecondary} onClick={closeForm}>Cancel</button>
+          </div>
+        </form>
+      </Drawer>
     </div>
   );
 }

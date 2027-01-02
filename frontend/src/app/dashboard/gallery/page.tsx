@@ -1,135 +1,157 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Upload, Link as LinkIcon, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Image as ImageIcon, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
+import { useAction, useApi } from '@/components/use-api';
 import { apiFetch } from '@/lib/api';
-import { Badge, EmptyWeddingState, PageHeader, btnDanger, btnPrimary, inputCls } from '@/components/ui';
+import {
+  Badge, Card, Drawer, EmptyState, EmptyWeddingState, Field, LoadingState, Notice, PageHeader,
+  btnPrimary, btnSecondary, inputCls, useConfirm,
+} from '@/components/ui';
 
 export default function GalleryPage() {
   const { activeWeddingId } = useAuth();
-  const [photos, setPhotos] = useState<any[]>([]);
+  const path = activeWeddingId ? `/weddings/${activeWeddingId}/gallery` : null;
+  const { data: photos, error: loadError, loading, reload } = useApi<any[]>(path);
+  const { busy, error, message, run, clear } = useAction();
+  const confirm = useConfirm();
+  const [open, setOpen] = useState(false);
+  const [source, setSource] = useState<'file' | 'url'>('file');
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [isCover, setIsCover] = useState(false);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    if (!activeWeddingId) return;
-    setPhotos(await apiFetch(`/weddings/${activeWeddingId}/gallery`));
-  }, [activeWeddingId]);
-
-  useEffect(() => {
-    load().catch((e) => setError(e.message));
-  }, [load]);
 
   if (!activeWeddingId) return <EmptyWeddingState />;
 
+  const close = () => {
+    setOpen(false);
+    setFile(null);
+    clear();
+  };
+
+  const addPhoto = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await run(async () => {
+      if (source === 'file') {
+        if (!file) throw new Error('Choose an image first.');
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('title', title || file.name);
+        fd.append('isCover', String(isCover));
+        await apiFetch(`${path}/upload`, { method: 'POST', body: fd });
+      } else {
+        await apiFetch(`${path}/url`, {
+          method: 'POST',
+          body: JSON.stringify({ title: title || 'Pre-wedding Photo', imageUrl: url, isCover }),
+        });
+      }
+      return 'Photo added.';
+    });
+    if (!ok) return;
+    setFile(null);
+    setUrl('');
+    setTitle('');
+    setIsCover(false);
+    setOpen(false);
+    reload();
+  };
+
+  const removePhoto = async (p: any) => {
+    if (!(await confirm({ title: `Delete "${p.title}"?`, body: 'It is also removed from guest invitations. This cannot be undone.', confirmLabel: 'Delete photo' }))) return;
+    if (await run(async () => {
+      await apiFetch(`${path}/${p.id}`, { method: 'DELETE' });
+      return 'Photo deleted.';
+    })) reload();
+  };
+
+  const addButton = (
+    <button type="button" className={btnPrimary} onClick={() => { clear(); setOpen(true); }}>
+      <Plus className="h-4 w-4" /> Add photo
+    </button>
+  );
+
   return (
     <div>
-      <PageHeader
-        eyebrow="Scope #3"
-        title="Pre-Wedding Photo Gallery"
-        description="Upload real images directly to the NestJS server or attach licensed external URLs."
-      />
-      {error && <div className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">{error}</div>}
+      <PageHeader eyebrow="Scope #3" title="Pre-Wedding Photo Gallery" description="Your cover and newest photos, six in all, appear on guest invitations." actions={addButton} />
+      {error && !open && <Notice tone="danger">{error}</Notice>}
+      {loadError && <Notice tone="danger">Could not load photos: {loadError} <button type="button" className="underline" onClick={reload}>Retry</button></Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <form
-          className="rounded-2xl border border-[#e5dfd5] bg-white p-5"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!file) return;
-            setError('');
-            try {
-              const fd = new FormData();
-              fd.append('file', file);
-              fd.append('title', title || file.name);
-              fd.append('isCover', String(isCover));
-              await apiFetch(`/weddings/${activeWeddingId}/gallery/upload`, {
-                method: 'POST',
-                body: fd,
-              });
-              setFile(null);
-              setTitle('');
-              setIsCover(false);
-              load();
-            } catch (err: any) {
-              setError(err.message);
-            }
-          }}
-        >
-          <h2 className="flex items-center gap-2 font-serif-display text-xl text-[#22382c]">
-            <Upload className="h-5 w-5" /> Upload Image File
-          </h2>
-          <div className="mt-3 space-y-3">
-            <input className={inputCls} placeholder="Photo caption" value={title} onChange={(e) => setTitle(e.target.value)} />
-            <input className={inputCls} type="file" accept="image/*" required onChange={(e) => setFile(e.target.files?.[0] || null)} />
-            <label className="flex items-center gap-2 text-xs text-[#556157]">
-              <input type="checkbox" checked={isCover} onChange={(e) => setIsCover(e.target.checked)} />
-              Set as album cover
-            </label>
-            <button type="submit" className={btnPrimary}>Upload Photo</button>
-          </div>
-        </form>
-
-        <form
-          className="rounded-2xl border border-[#e5dfd5] bg-white p-5"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError('');
-            try {
-              await apiFetch(`/weddings/${activeWeddingId}/gallery/url`, {
-                method: 'POST',
-                body: JSON.stringify({ title: title || 'Pre-wedding Photo', imageUrl: url, isCover }),
-              });
-              setUrl('');
-              setTitle('');
-              setIsCover(false);
-              load();
-            } catch (err: any) {
-              setError(err.message);
-            }
-          }}
-        >
-          <h2 className="flex items-center gap-2 font-serif-display text-xl text-[#22382c]">
-            <LinkIcon className="h-5 w-5" /> Add Photo by URL
-          </h2>
-          <div className="mt-3 space-y-3">
-            <input className={inputCls} required placeholder="Photo title" value={title} onChange={(e) => setTitle(e.target.value)} />
-            <input className={inputCls} required placeholder="https://..." value={url} onChange={(e) => setUrl(e.target.value)} />
-            <button type="submit" className={btnPrimary}>Save Photo URL</button>
-          </div>
-        </form>
-      </div>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {photos.length === 0 && <p className="text-sm text-[#667067]">No pre-wedding photos yet.</p>}
-        {photos.map((p) => (
-          <div key={p.id} className="overflow-hidden rounded-2xl border border-[#e5dfd5] bg-white">
-            <img src={p.image_url} alt={p.title} className="aspect-[4/3] w-full object-cover" />
-            <div className="flex items-center justify-between p-3.5">
-              <div className="min-w-0">
-                <p className="truncate font-medium text-[#22382c]">{p.title}</p>
-                <div className="mt-1 flex gap-1.5">
-                  <Badge>{p.source_type}</Badge>
-                  {p.is_cover ? <Badge tone="gold">Cover</Badge> : null}
+      {loading ? <LoadingState label="Loading photos..." /> : photos?.length === 0 ? (
+        <Card><EmptyState icon={ImageIcon} title="No photos yet" action={addButton}>Upload your pre-wedding shoot, or link photos that are already online.</EmptyState></Card>
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+          {photos?.map((p) => (
+            <li key={p.id} className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-line">
+              <img src={p.image_url} alt={p.title} loading="lazy" className="h-full w-full object-cover" />
+              {p.is_cover ? <span className="absolute left-3 top-3"><Badge tone="gold">Cover</Badge></span> : null}
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/80 to-transparent p-3 pt-12 text-white">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{p.title}</p>
+                  <p className="text-[13px] text-white/85">{p.source_type === 'upload' ? 'Uploaded' : 'Linked'}</p>
                 </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Delete ${p.title}`}
+                  title="Delete"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-black/45 hover:bg-danger"
+                  onClick={() => void removePhoto(p)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                className={btnDanger}
-                onClick={async () => {
-                  await apiFetch(`/weddings/${activeWeddingId}/gallery/${p.id}`, { method: 'DELETE' });
-                  load();
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Drawer open={open} onClose={close} title="Add photo" error={error}>
+        <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-sunken p-1">
+          {([['file', 'Upload a file'], ['url', 'Link by URL']] as const).map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={source === value}
+              onClick={() => { clear(); setSource(value); }}
+              className={`min-h-10 rounded-lg text-sm font-medium ${source === value ? 'bg-surface shadow-card' : 'text-muted'}`}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+        <form onSubmit={addPhoto} className="space-y-4">
+          {source === 'file' ? (
+            <Field label="Image *" hint={file ? `Selected: ${file.name}` : undefined}>
+              <input
+                key="file"
+                className={`${inputCls} file:mr-3 file:rounded-md file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:font-medium file:text-brand-strong`}
+                type="file"
+                accept="image/*"
+                required
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+              />
+            </Field>
+          ) : (
+            <Field label="Image URL *">
+              <input key="url" className={inputCls} type="url" required placeholder="https://..." value={url} onChange={(e) => setUrl(e.target.value)} />
+            </Field>
+          )}
+          <Field label="Caption">
+            <input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" className="h-5 w-5 accent-brand" checked={isCover} onChange={(e) => setIsCover(e.target.checked)} />
+            Use as the album cover
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving...' : 'Add photo'}</button>
+            <button type="button" className={btnSecondary} onClick={close}>Cancel</button>
           </div>
-        ))}
-      </div>
+        </form>
+      </Drawer>
     </div>
   );
 }

@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, QrCode, ScanLine, Trash2, CheckCircle2, Copy, Pencil, X } from 'lucide-react';
+import { CheckCircle2, Copy, ExternalLink, Pencil, Plus, QrCode, ScanLine, Search, Trash2, Users } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch } from '@/lib/api';
-import { Badge, EmptyWeddingState, PageHeader, btnDanger, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
+import { apiFetch, errorMessage } from '@/lib/api';
+import {
+  AccessDenied, Badge, Card, Drawer, EmptyState, EmptyWeddingState, Field, LoadingState, Modal, Notice, PageHeader,
+  btnDanger, btnGhost, btnPrimary, btnSecondary, btnSmallOutline, inputCls, useConfirm,
+} from '@/components/ui';
 
 type Guest = {
   id: number | string;
@@ -29,17 +32,13 @@ function canManageGuests(role: unknown, accessRole: unknown): boolean {
     ((role === 'agency' || role === 'couple') && accessRole === 'owner');
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : 'Request failed. Please try again.';
-}
-
 export default function GuestsPage() {
   const { user, weddings, activeWeddingId } = useAuth();
 
   if (!activeWeddingId) return <EmptyWeddingState />;
 
   if (!user) {
-    return <div className="p-5 text-sm text-[#667067]">Loading your account...</div>;
+    return <LoadingState label="Loading your account..." />;
   }
 
   const activeWedding = weddings?.find((w) => String(w.id) === String(activeWeddingId));
@@ -48,15 +47,10 @@ export default function GuestsPage() {
       <div>
         <PageHeader
           eyebrow="Scope #1"
-           title="Guests, QR Invitations & RSVP"
+          title="Guests, QR Invitations & RSVP"
           description="Manage wedding guests and invitations."
         />
-        <div className="rounded-2xl border border-[#f0c7c2] bg-[#fdf1ef] p-8 text-center text-[#8e2920]">
-          <AlertTriangle className="mx-auto mb-4 h-7 w-7" />
-          <h2 className="text-xl font-semibold">Access Denied</h2>
-          <p className="mt-2">You do not have permission to access wedding guests.</p>
-          <p className="mt-1 text-sm">Only the wedding owner or admin can access this page.</p>
-        </div>
+        <AccessDenied>Only the wedding owner or admin can manage wedding guests.</AccessDenied>
       </div>
     );
   }
@@ -75,6 +69,7 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
   const [q, setQ] = useState('');
   const [rsvpFilter, setRsvpFilter] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<Guest['id'] | null>(null);
   const [scanToken, setScanToken] = useState('');
   const [qrModal, setQrModal] = useState<GuestInvitation | null>(null);
@@ -86,7 +81,7 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
   const [tablesLoading, setTablesLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const actionLock = useRef(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const confirm = useConfirm();
   const [revision, setRevision] = useState(0);
 
   const guestsPath = `/weddings/${weddingId}/guests`;
@@ -138,15 +133,6 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
     return () => { cancelled = true; };
   }, [weddingId, revision]);
 
-  useEffect(() => {
-    if (!qrModal) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setQrModal(null);
-    };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [qrModal]);
-
   const runAction = async (action: () => Promise<void>) => {
     if (actionLock.current) return;
     actionLock.current = true;
@@ -166,6 +152,15 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
   const resetForm = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setFormOpen(false);
+  };
+
+  const closeForm = () => {
+    if (actionLock.current) return;
+    setError('');
+    // Keep a half-typed new guest; an abandoned edit is discarded.
+    if (editingId !== null) resetForm();
+    else setFormOpen(false);
   };
 
   const startEdit = (guest: Guest) => {
@@ -180,7 +175,7 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
       partySize: String(guest.party_size ?? 1),
       tableId: guest.table_id == null ? '' : String(guest.table_id),
     });
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFormOpen(true);
   };
 
   const saveGuest = async (e: React.FormEvent) => {
@@ -246,7 +241,12 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
   };
 
   const removeGuest = async (guest: Guest) => {
-    if (actionLock.current || !window.confirm(`Delete ${guest.full_name}?`)) return;
+    if (actionLock.current) return;
+    if (!(await confirm({
+      title: `Delete ${guest.full_name}?`,
+      body: 'Their QR invitation link will stop working. This cannot be undone.',
+      confirmLabel: 'Delete guest',
+    }))) return;
     await runAction(async () => {
       await apiFetch(`${guestsPath}/${guest.id}`, { method: 'DELETE' });
       if (editingId !== null && String(editingId) === String(guest.id)) resetForm();
@@ -268,171 +268,185 @@ function GuestsWorkspace({ weddingId }: { weddingId: string }) {
     }
   };
 
+  const filtered = Boolean(q.trim() || rsvpFilter);
+
   return (
     <div>
       <PageHeader
         eyebrow="Scope #1"
         title="Guests, QR Invitations & RSVP"
-        description="Generate unique QR invitations, share public RSVP links, and verify check-ins."
+        description="Every guest gets a personal QR invitation with an RSVP page. Check them in here on the day."
+        actions={
+          <button type="button" className={btnPrimary} onClick={() => { setError(''); setMsg(''); setFormOpen(true); }}>
+            <Plus className="h-4 w-4" /> Add guest
+          </button>
+        }
       />
 
-      {(error || loadError || tablesError) && <div className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">{error || loadError || tablesError}{tablesError && <button type="button" className="ml-2 underline" onClick={refresh}>Retry</button>}</div>}
-      {msg && <div className="mb-4 rounded-xl border border-[#cde0d0] bg-[#e9f3ea] p-3 text-sm text-[#285437]">{msg}</div>}
+      {error && !formOpen && !qrModal && <Notice tone="danger">{error}</Notice>}
+      {tablesError && (
+        <Notice tone="danger">
+          Could not load tables: {tablesError} <button type="button" className="underline" onClick={refresh}>Retry</button>
+        </Notice>
+      )}
+      {msg && !qrModal && <Notice tone="success">{msg}</Notice>}
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <form ref={formRef} onSubmit={saveGuest} className="rounded-2xl border border-[#e5dfd5] bg-white p-5 lg:col-span-8">
-          <h2 className="font-serif-display text-xl text-[#22382c]">{editingId !== null ? 'Edit Guest' : 'Add Guest'}</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <input className={inputCls} disabled={busy} required placeholder="Guest full name *" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
-            <input className={inputCls} disabled={busy} placeholder="Phone number" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            <select className={inputCls} disabled={busy} value={form.side} onChange={(e) => setForm({ ...form, side: e.target.value })}>
-              <option value="mutual">Mutual</option>
-              <option value="bride">Bride Side</option>
-              <option value="groom">Groom Side</option>
-            </select>
-            <input className={inputCls} disabled={busy} type="number" min="1" step="1" required placeholder="Party size" value={form.partySize} onChange={(e) => setForm({ ...form, partySize: e.target.value })} />
-            <select className={inputCls} disabled={tablesLoading || busy || Boolean(tablesError)} value={form.tableId} onChange={(e) => setForm({ ...form, tableId: e.target.value })}>
-              <option value="">Assign Table (Optional)</option>
-              {tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-              <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={busy || tablesLoading || Boolean(tablesError)} className={`${btnPrimary} disabled:opacity-50`}>
-                {editingId !== null ? 'Save Changes' : 'Add Guest + QR'}
-              </button>
-              {editingId !== null && (
-                <button type="button" disabled={busy} className={btnSecondary} onClick={resetForm}>Cancel</button>
-              )}
-            </div>
-          </div>
-        </form>
-
-        <form onSubmit={checkIn} className="rounded-2xl border border-[#e5dfd5] bg-[#e6ece2] p-5 lg:col-span-4">
-          <h2 className="flex items-center gap-2 font-serif-display text-xl text-[#22382c]">
-            <ScanLine className="h-5 w-5" /> Quick QR Check-In
-          </h2>
-          <p className="mt-1 text-xs text-[#4f5d52]">Paste invite URL or scan token from QR reader.</p>
-          <div className="mt-3 flex gap-2">
-            <input className={inputCls} disabled={busy} required placeholder="Invite token or URL" value={scanToken} onChange={(e) => setScanToken(e.target.value)} />
-            <button type="submit" disabled={busy} className={`${btnPrimary} disabled:opacity-50`}>Check In</button>
-          </div>
-        </form>
-      </div>
-
-        {/* Filters */}
-      <div className="mt-6 flex flex-wrap gap-3">
-        <input className={`${inputCls} max-w-xs`} placeholder="Search name or phone..." value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className={`${inputCls} max-w-[180px]`} value={rsvpFilter} onChange={(e) => setRsvpFilter(e.target.value)}>
-          <option value="">All RSVP</option>
-          <option value="yes">Confirmed (Yes)</option>
-          <option value="pending">Pending</option>
-          <option value="no">Declined (No)</option>
-        </select>
-      </div>
-
-      {/* Table */}
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-[#e5dfd5] bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-[#ece6dc] bg-[#f7f4ef] text-xs uppercase text-[#5d685f]">
-            <tr>
-              <th className="p-3.5">Guest</th>
-              <th className="p-3.5">Side / Pax</th>
-              <th className="p-3.5">Table</th>
-              <th className="p-3.5">RSVP</th>
-              <th className="p-3.5">Check-In</th>
-              <th className="p-3.5">Actions</th>
-            </tr>
-          </thead>
-           <tbody className="divide-y divide-[#f0ebe2]">
-            {loading ? (
-              <tr><td colSpan={6} className="p-6 text-center text-[#667067]">Loading guests...</td></tr>
-            ) : loadError ? (
-              <tr><td colSpan={6} className="p-6 text-center text-[#8e2920]">Could not load guests. <button type="button" className="underline" onClick={refresh}>Try again</button></td></tr>
-            ) : guests.length === 0 ? (
-              <tr><td colSpan={6} className="p-6 text-center text-[#667067]">No guests found.</td></tr>
-            ) : null}
-            {!loading && !loadError && guests.map((g) => (
-              <tr key={g.id} className="hover:bg-[#fbf9f5]">
-                <td className="p-3.5">
-                  <p className="font-medium text-[#22382c]">{g.full_name}</p>
-                  <p className="text-xs text-[#667067]">{g.phone || '—'}</p>
-                </td>
-                <td className="p-3.5 capitalize">{g.side} · {g.party_size} pax</td>
-                <td className="p-3.5">{g.table_name || '—'}</td>
-                <td className="p-3.5">
-                  <Badge tone={g.rsvp_status === 'yes' ? 'success' : g.rsvp_status === 'no' ? 'danger' : 'warning'}>
-                    {g.rsvp_status}
-                  </Badge>
-                </td>
-                <td className="p-3.5">
-                  {Boolean(Number(g.checked_in)) ? (
-                    <Badge tone="gold">Checked In</Badge>
-                  ) : (
-                    <button
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#d8d2c7] px-2 py-1 text-xs hover:bg-[#e6ece2] cursor-pointer"
-                      disabled={busy}
-                      onClick={() => markIn(g)}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Mark In
-                    </button>
-                  )}
-                </td>
-                <td className="p-3.5">
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#d8d2c7] px-2.5 py-1.5 text-xs hover:bg-[#f2eee7] cursor-pointer"
-                      disabled={busy}
-                      onClick={() => showQr(g)}
-                    >
-                      <QrCode className="h-3.5 w-3.5" /> QR
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#d8d2c7] px-2.5 py-1.5 text-xs hover:bg-[#f2eee7] disabled:opacity-50"
-                      onClick={() => startEdit(g)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${g.full_name}`}
-                      className={`${btnDanger} disabled:opacity-50`}
-                      disabled={busy}
-                      onClick={() => removeGuest(g)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* QR Modal */}
-      {qrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setQrModal(null)}>
-          <div role="dialog" aria-modal="true" aria-label="Guest invitation QR" className="relative w-full max-w-sm rounded-3xl bg-white p-7 text-center shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <button type="button" aria-label="Close invitation" className="absolute right-4 top-4 rounded-lg p-1 text-[#556157] hover:bg-[#f7f4ef]" onClick={() => setQrModal(null)}><X className="h-5 w-5" /></button>
-            <p className="text-xs uppercase tracking-[0.2em] text-[#7a5f2b]">Guest Invitation QR</p>
-            <h3 className="font-serif-display mt-1 text-2xl text-[#22382c]">{qrModal.guestName}</h3>
-            <img src={qrModal.image} alt="QR Code" className="mx-auto my-4 h-60 w-60 rounded-2xl border border-[#ece6dc]" />
-            <p className="select-all break-all rounded-lg bg-[#f7f4ef] px-3 py-2 text-xs text-[#5d685f]">{qrModal.url}</p>
-            {error && <p className="mt-2 text-xs text-[#8e2920]">{error}</p>}
-            {msg && <p className="mt-2 text-xs text-[#285437]">{msg}</p>}
-            <div className="mt-4 flex justify-center gap-2">
-              <button
-               className={btnPrimary}
-                onClick={copyLink}
-              >
-                <Copy className="h-4 w-4" /> Copy Link
-              </button>
-              <a href={qrModal.url} target="_blank" rel="noreferrer" className={btnSecondary}>Open</a>
-            </div>
+      <form onSubmit={checkIn} className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-2xl bg-brand-deep p-5 text-white">
+        <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+          <ScanLine className="h-6 w-6 shrink-0" aria-hidden="true" />
+          <div>
+            <h2 className="font-semibold">Quick check-in</h2>
+            <p className="text-sm text-white/80">Scan or paste an invitation link or token.</p>
           </div>
         </div>
-      )}
+        <div className="flex flex-1 basis-72 gap-2">
+          <input aria-label="Invitation token or link" className={inputCls} disabled={busy} required placeholder="Invitation token or link" value={scanToken} onChange={(e) => setScanToken(e.target.value)} />
+          <button type="submit" disabled={busy} className={`${btnSecondary} shrink-0 border-transparent`}>Check in</button>
+        </div>
+      </form>
+
+      <Card flush>
+        <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
+          <div className="relative min-w-0 flex-1 basis-56 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <input type="search" aria-label="Search guests" className={`${inputCls} !pl-9`} placeholder="Search name or phone" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <select aria-label="Filter by RSVP" className={`${inputCls} !w-44`} value={rsvpFilter} onChange={(e) => setRsvpFilter(e.target.value)}>
+            <option value="">All replies</option>
+            <option value="yes">Attending</option>
+            <option value="pending">Waiting</option>
+            <option value="no">Declined</option>
+          </select>
+          {!loading && !loadError && (
+            <p className="text-sm text-muted sm:ml-auto">{guests.length} {guests.length === 1 ? 'invitation' : 'invitations'}</p>
+          )}
+        </div>
+
+        {loading ? (
+          <p role="status" className="px-5 py-12 text-center text-sm text-muted">Loading guests...</p>
+        ) : loadError ? (
+          <div className="p-5">
+            <Notice tone="danger" className="">
+              Could not load guests: {loadError} <button type="button" className="underline" onClick={refresh}>Try again</button>
+            </Notice>
+          </div>
+        ) : guests.length === 0 ? (
+          filtered ? (
+            <EmptyState icon={Search} title="No guests match" action={
+              <button type="button" className={btnSecondary} onClick={() => { setQ(''); setRsvpFilter(''); }}>Clear filters</button>
+            }>Try another name, phone number or reply status.</EmptyState>
+          ) : (
+            <EmptyState icon={Users} title="No guests yet" action={
+              <button type="button" className={btnPrimary} onClick={() => setFormOpen(true)}><Plus className="h-4 w-4" /> Add guest</button>
+            }>Add your first guest to create their QR invitation.</EmptyState>
+          )
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr><th>Guest</th><th>Side</th><th className="num">Party</th><th>Table</th><th>RSVP</th><th>Check-in</th><th><span className="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+              {guests.map((g) => (
+                <tr key={g.id}>
+                  <td>
+                    <p className="font-medium">{g.full_name}</p>
+                    {g.phone && <p className="text-[13px] text-muted">{g.phone}</p>}
+                  </td>
+                  <td data-label="Side" className="capitalize">{g.side}</td>
+                  <td data-label="Party" className="num">{g.party_size}</td>
+                  <td data-label="Table">{g.table_name || '—'}</td>
+                  <td data-label="RSVP">
+                    <span>
+                      <Badge tone={g.rsvp_status === 'yes' ? 'success' : g.rsvp_status === 'no' ? 'danger' : 'warning'}>
+                        {g.rsvp_status === 'yes' ? 'Attending' : g.rsvp_status === 'no' ? 'Declined' : 'Waiting'}
+                      </Badge>
+                    </span>
+                  </td>
+                  <td data-label="Check-in">
+                    <span>
+                      {Boolean(Number(g.checked_in)) ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-success"><CheckCircle2 className="h-4 w-4" /> Arrived</span>
+                      ) : (
+                        <button type="button" className={btnSmallOutline} disabled={busy} onClick={() => markIn(g)}>Check in</button>
+                      )}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="flex gap-1 sm:justify-end">
+                      <button type="button" className={btnGhost} disabled={busy} onClick={() => showQr(g)} aria-label={`Show QR invitation for ${g.full_name}`}>
+                        <QrCode className="h-4 w-4" /> QR
+                      </button>
+                      <button type="button" className={btnGhost} disabled={busy} onClick={() => startEdit(g)} aria-label={`Edit ${g.full_name}`} title="Edit">
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button type="button" className={btnDanger} disabled={busy} onClick={() => removeGuest(g)} aria-label={`Delete ${g.full_name}`} title="Delete">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      <Drawer
+        open={formOpen}
+        onClose={closeForm}
+        title={editingId !== null ? 'Edit guest' : 'Add guest'}
+        description={editingId !== null ? undefined : 'A unique QR invitation is created automatically.'}
+        error={error}
+      >
+        <form onSubmit={saveGuest} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Full name *" className="sm:col-span-2">
+            <input className={inputCls} disabled={busy} required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+          </Field>
+          <Field label="Phone">
+            <input className={inputCls} type="tel" disabled={busy} placeholder="012 345 678" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          </Field>
+          <Field label="Party size *">
+            <input className={inputCls} disabled={busy} type="number" min="1" step="1" required value={form.partySize} onChange={(e) => setForm({ ...form, partySize: e.target.value })} />
+          </Field>
+          <Field label="Side">
+            <select className={inputCls} disabled={busy} value={form.side} onChange={(e) => setForm({ ...form, side: e.target.value })}>
+              <option value="mutual">Mutual</option>
+              <option value="bride">Bride&apos;s side</option>
+              <option value="groom">Groom&apos;s side</option>
+            </select>
+          </Field>
+          <Field label="Table" hint={!tablesLoading && !tablesError && tables.length === 0 ? 'No tables yet. You can assign one later.' : undefined}>
+            <select className={inputCls} disabled={tablesLoading || busy || Boolean(tablesError)} value={form.tableId} onChange={(e) => setForm({ ...form, tableId: e.target.value })}>
+              <option value="">Not assigned</option>
+              {tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </Field>
+          <div className="mt-2 flex gap-2 sm:col-span-2">
+            <button type="submit" disabled={busy || tablesLoading || Boolean(tablesError)} className={btnPrimary}>
+              {busy ? 'Saving...' : editingId !== null ? 'Save changes' : 'Add guest'}
+            </button>
+            <button type="button" disabled={busy} className={btnSecondary} onClick={closeForm}>Cancel</button>
+          </div>
+        </form>
+      </Drawer>
+
+      <Modal open={qrModal !== null} onClose={() => { setQrModal(null); setMsg(''); setError(''); }} label="Guest invitation QR">
+        {qrModal && (
+          <div className="text-center">
+            <p className="text-sm text-muted">Invitation for</p>
+            <h2 className="text-xl font-semibold">{qrModal.guestName}</h2>
+            <img src={qrModal.image} alt={`QR code for ${qrModal.guestName}'s invitation`} className="mx-auto my-4 h-60 w-60 rounded-2xl border border-line" />
+            <p className="select-all break-all rounded-lg bg-sunken px-3 py-2 text-[13px] text-muted">{qrModal.url}</p>
+            {error && <Notice tone="danger" className="mt-3 text-left">{error}</Notice>}
+            {msg && <Notice tone="success" className="mt-3 text-left">{msg}</Notice>}
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button type="button" className={btnPrimary} onClick={copyLink}><Copy className="h-4 w-4" /> Copy link</button>
+              <a href={qrModal.url} target="_blank" rel="noreferrer" className={btnSecondary}><ExternalLink className="h-4 w-4" /> Open</a>
+              <button type="button" className={btnSecondary} onClick={() => { setQrModal(null); setMsg(''); setError(''); }}>Close</button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

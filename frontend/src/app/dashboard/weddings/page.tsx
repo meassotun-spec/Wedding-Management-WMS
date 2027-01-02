@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MapPin, UserPlus, Trash2 } from 'lucide-react';
+import { CalendarDays, Heart, MapPin, Pencil, Plus, Trash2, UserPlus, Wallet } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, fmtCurrency } from '@/lib/api';
-import { Badge, PageHeader, btnDanger, btnPrimary, btnSecondary, inputCls } from '@/components/ui';
+import { apiFetch, fmtCurrency, fmtDate } from '@/lib/api';
+import {
+  Badge, Card, Drawer, EmptyState, Field, Notice, PageHeader,
+  btnDanger, btnPrimary, btnSecondary, btnSmallOutline, inputCls, useConfirm,
+} from '@/components/ui';
 
 const BLANK = {
   title: '',
@@ -26,6 +29,9 @@ export default function WeddingsPage() {
   const { user, weddings, activeWedding, activeWeddingId, setActiveWeddingId, refreshWeddings } = useAuth();
   const [form, setForm] = useState<any>(BLANK);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const confirm = useConfirm();
   const [members, setMembers] = useState<any[]>([]);
   const [memberEmail, setMemberEmail] = useState('');
   const [memberRole, setMemberRole] = useState('vendor');
@@ -38,10 +44,10 @@ export default function WeddingsPage() {
     user?.role === 'couple' ||
     user?.role === 'agency';
 
-    const canManageWedding = (w: any) =>
+  const canManageWedding = (w: any) =>
     Boolean(w && canCreateWedding && (user?.role === 'admin' || w.access_role === 'owner'));
 
-    const canManageActiveWedding = canManageWedding(
+  const canManageActiveWedding = canManageWedding(
     weddings.find((w) => w.id === activeWeddingId),
   );
   const canShowForm = canCreateWedding && (
@@ -61,6 +67,8 @@ export default function WeddingsPage() {
 
   const startEdit = (w: any) => {
     if (!canManageWedding(w)) return;
+    setError('');
+    setMsg('');
     setEditingId(w.id);
     setForm({
       title: w.title || '',
@@ -77,16 +85,29 @@ export default function WeddingsPage() {
       coverImageUrl: w.cover_image_url || '',
       notes: w.notes || '',
     });
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setError('');
+    setFormOpen(false);
+    // Keep a half-typed new wedding; an abandoned edit is discarded.
+    if (editingId !== null) {
+      setEditingId(null);
+      setForm(BLANK);
+    }
   };
 
   const onSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setError('');
     setMsg('');
     if (!canShowForm) {
       setError('You do not have permission to manage weddings.');
       return;
     }
+    setSaving(true);
     try {
       const payload = { ...form, budget: Number(form.budget) || 0 };
       const saved = editingId
@@ -95,9 +116,12 @@ export default function WeddingsPage() {
       await refreshWeddings(saved.id);
       setEditingId(null);
       setForm(BLANK);
+      setFormOpen(false);
       setMsg('Wedding profile saved.');
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -119,8 +143,14 @@ export default function WeddingsPage() {
     }
   };
 
-  const removeMember = async (memberId: number) => {
+  const removeMember = async (member: any) => {
     if (!activeWeddingId || !canManageActiveWedding) return;
+    const memberId: number = member.id;
+    if (!(await confirm({
+      title: `Remove ${member.full_name || 'this member'} from the team?`,
+      body: 'They lose access to this wedding. You can add them again later.',
+      confirmLabel: 'Remove',
+    }))) return;
     setError('');
     setMsg('');
     try {
@@ -132,169 +162,153 @@ export default function WeddingsPage() {
     }
   };
 
+  const set = (key: keyof typeof BLANK) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value });
+
+  const addButton = canCreateWedding && (
+    <button
+      type="button"
+      className={btnPrimary}
+      onClick={() => { setError(''); setMsg(''); setFormOpen(true); }}
+    >
+      <Plus className="h-4 w-4" /> New wedding
+    </button>
+  );
+
   return (
     <div>
       <PageHeader
         eyebrow="Scope #4 & #12"
         title="Weddings, Location & Team"
         description={canCreateWedding
-          ? 'Manage your wedding profiles, venue map links, Telegram chat IDs, and team access.'
-          : 'View your assigned wedding profiles, venue map links, and team members.'}
+          ? 'Wedding profiles, venue map links, Telegram alerts and who can help.'
+          : 'Your assigned weddings, venue map links and team members.'}
+        actions={addButton}
       />
 
-      {error && <div className="mb-4 rounded-xl border border-[#f0c7c2] bg-[#fdf1ef] p-3 text-sm text-[#8e2920]">{error}</div>}
-      {msg && <div className="mb-4 rounded-xl border border-[#cde0d0] bg-[#e9f3ea] p-3 text-sm text-[#285437]">{msg}</div>}
+      {error && !formOpen && <Notice tone="danger">{error}</Notice>}
+      {msg && <Notice tone="success">{msg}</Notice>}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Only authorized owners and admins may edit; managers may create. */}
-        {canShowForm && (
-          <form onSubmit={onSave} className="rounded-2xl border border-[#e5dfd5] bg-white p-6 lg:col-span-7">
-            <h2 className="font-serif-display text-2xl text-[#22382c]">
-              {editingId ? 'Edit Wedding Profile' : 'Create New Wedding'}
-            </h2>
-             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Wedding Title *</label>
-                <input className={inputCls} required placeholder="Dara & Sokha Wedding" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Bride Name</label>
-                <input className={inputCls} value={form.brideName} onChange={(e) => setForm({ ...form, brideName: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Groom Name</label>
-                <input className={inputCls} value={form.groomName} onChange={(e) => setForm({ ...form, groomName: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Event Date *</label>
-                <input className={inputCls} type="date" required value={form.eventDate} onChange={(e) => setForm({ ...form, eventDate: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Event Time</label>
-                <input className={inputCls} placeholder="17:00" value={form.eventTime} onChange={(e) => setForm({ ...form, eventTime: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Venue Name</label>
-                <input className={inputCls} placeholder="Grand Ballroom" value={form.venueName} onChange={(e) => setForm({ ...form, venueName: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">City / Address</label>
-                <input className={inputCls} placeholder="Phnom Penh, Cambodia" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Google Maps URL</label>
-                <input className={inputCls} placeholder="https://maps.google.com/?q=..." value={form.mapUrl} onChange={(e) => setForm({ ...form, mapUrl: e.target.value })} />
-              </div>
-              <div>
-                 <label className="mb-1 block text-xs font-medium text-[#556157]">Budget</label>
-                <input className={inputCls} type="number" min="0" step="0.01" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Currency</label>
-                <select className={inputCls} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-                  <option value="USD">USD ($)</option>
-                  <option value="KHR">KHR (៛)</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Telegram Chat ID (Optional)</label>
-                <input className={inputCls} placeholder="-100123456789" value={form.telegramChatId} onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#556157]">Cover Image URL</label>
-                <input className={inputCls} placeholder="https://..." value={form.coverImageUrl} onChange={(e) => setForm({ ...form, coverImageUrl: e.target.value })} />
-              </div>
-            </div>
-              <div className="mt-5 flex gap-2">
-              <button type="submit" className={btnPrimary}>
-                {editingId ? 'Update Wedding' : 'Create Wedding'}
-              </button>
-              {editingId && (
-                <button type="button" className={btnSecondary} onClick={() => { setEditingId(null); setForm(BLANK); }}>
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        )}
-
-        {/* Wedding List + Members */}
-        <div className={`space-y-5 ${canShowForm ? 'lg:col-span-5' : 'lg:col-span-12'}`}>
-          <div className="rounded-2xl border border-[#e5dfd5] bg-white p-6">
-            <h2 className="font-serif-display text-2xl text-[#22382c]">Your Weddings</h2>
-            <div className="mt-4 space-y-3">
-              {weddings.length === 0 && <p className="text-sm text-[#667067]">No weddings created yet.</p>}
-              {weddings.map((w) => (
-                <div
-                  key={w.id}
-                  className={`rounded-xl border p-4 ${w.id === activeWeddingId ? 'border-[#45634f] bg-[#f1f5ef]' : 'border-[#ebe5dc]'}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium text-[#22382c]">{w.title}</p>
-                      <p className="text-xs text-[#5d685f]">{w.event_date} · {fmtCurrency(w.budget, w.currency)}</p>
-                      {w.map_url?.startsWith('http') && (
-                        <a href={w.map_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-[#45634f] hover:underline">
-                          <MapPin className="h-3 w-3" /> Map Link
-                        </a>
-                      )}
-                    </div>
+      {weddings.length === 0 ? (
+        <Card>
+          <EmptyState icon={Heart} title="No weddings yet" action={addButton}>
+            {canCreateWedding ? 'Create a profile with the date and venue. Guests, budget and services all build on it.' : 'A wedding owner needs to add you to their team.'}
+          </EmptyState>
+        </Card>
+      ) : (
+        <div className="grid items-start gap-6 xl:grid-cols-12">
+          <ul className="grid gap-4 md:grid-cols-2 xl:col-span-7 xl:grid-cols-1">
+            {weddings.map((w) => {
+              const active = w.id === activeWeddingId;
+              return (
+                <li key={w.id} className={`rounded-2xl border bg-surface p-5 shadow-card ${active ? 'border-brand ring-1 ring-brand' : 'border-line'}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{w.title}</h2>
                     <Badge tone="gold">{w.access_role || (user?.role === 'admin' ? 'admin' : 'member')}</Badge>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button onClick={() => setActiveWeddingId(w.id)} className={btnSecondary}>Select</button>
-                    {canManageWedding(w) && (
-                      <button onClick={() => startEdit(w)} className={btnSecondary}>Edit</button>
+                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
+                    <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden="true" /> {fmtDate(w.event_date)}</span>
+                    <span className="inline-flex items-center gap-1.5"><Wallet className="h-4 w-4" aria-hidden="true" /> {fmtCurrency(w.budget, w.currency)}</span>
+                    {(w.venue_name || w.location) && (
+                      <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" /> {w.venue_name || w.location}</span>
                     )}
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {active ? (
+                      <Badge tone="success">Active wedding</Badge>
+                    ) : (
+                      <button type="button" onClick={() => setActiveWeddingId(w.id)} className={btnSmallOutline}>Make active</button>
+                    )}
+                    {canManageWedding(w) && (
+                      <button type="button" onClick={() => startEdit(w)} className={btnSmallOutline}><Pencil className="h-4 w-4" /> Edit</button>
+                    )}
+                    {w.map_url?.startsWith('http') && (
+                      <a href={w.map_url} target="_blank" rel="noreferrer" className={btnSmallOutline}><MapPin className="h-4 w-4" /> Open map</a>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
 
           {activeWedding && (
-            <div className="rounded-2xl border border-[#e5dfd5] bg-white p-6">
-              <h3 className="font-serif-display text-xl text-[#22382c]">Assigned Team (Agency / Vendor)</h3>
+            <Card title="Team" description={`People who can work on ${activeWedding.title}.`} className="xl:col-span-5">
               {canManageActiveWedding && (
-                <form onSubmit={addMember} className="mt-3 flex flex-wrap gap-2">
-                  <input className={`${inputCls} flex-1`} type="email" required placeholder="user@email.com" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} />
-                  <select className="rounded-xl border border-[#d8d2c7] bg-white px-2.5 text-sm" value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
-                    <option value="agency">Agency</option>
-                    <option value="vendor">Vendor</option>
-                    <option value="couple">Couple</option>
-                    <option value="viewer">Viewer</option>
-                  </select>
-                  <button type="submit" className={btnPrimary} aria-label="Add team member"><UserPlus className="h-4 w-4" /></button>
+                <form onSubmit={addMember} className="mb-5 flex flex-wrap items-end gap-3">
+                  <Field label="Account email" className="flex-1 basis-48">
+                    <input className={inputCls} type="email" required value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} />
+                  </Field>
+                  <Field label="Role" className="basis-32">
+                    <select className={inputCls} value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
+                      <option value="agency">Agency</option>
+                      <option value="vendor">Vendor</option>
+                      <option value="couple">Couple</option>
+                      <option value="viewer">Viewer</option>
+                    </select>
+                  </Field>
+                  <button type="submit" className={btnPrimary}><UserPlus className="h-4 w-4" /> Add</button>
                 </form>
               )}
-              <ul className="mt-4 space-y-2">
-                {members.length === 0 && <p className="text-xs text-[#667067]">No extra team members assigned yet.</p>}
-                {members.map((m) => (
-                  <li key={m.id} className="flex items-center justify-between rounded-xl bg-[#f7f4ef] px-3 py-2 text-sm">
-                    <div>
-                      <p className="font-medium text-[#22382c]">{m.full_name}</p>
-                      <p className="text-xs text-[#667067]">{m.email}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge>{m.member_role}</Badge>
-                      {canManageActiveWedding && (
-                        <button
-                          className={btnDanger}
-                          aria-label={`Remove ${m.full_name || 'team member'}`}
-                          onClick={() => removeMember(m.id)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
+              {members.length === 0 ? (
+                <p className="text-sm text-muted">No extra team members yet.</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {members.map((m) => (
+                    <li key={m.id} className="flex items-center justify-between gap-3 py-3 text-sm first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{m.full_name}</p>
+                        <p className="truncate text-[13px] text-muted">{m.email}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Badge>{m.member_role}</Badge>
+                        {canManageActiveWedding && (
+                          <button type="button" className={btnDanger} aria-label={`Remove ${m.full_name || 'team member'}`} title="Remove" onClick={() => void removeMember(m)}>
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
           )}
         </div>
-      </div>
+      )}
+
+      {canShowForm && (
+        <Drawer open={formOpen} onClose={closeForm} title={editingId ? 'Edit wedding' : 'New wedding'} error={error}>
+          <form onSubmit={onSave} className="grid gap-4 sm:grid-cols-2">
+            <Field label="Wedding title *" className="sm:col-span-2">
+              <input className={inputCls} required placeholder="Dara & Sokha Wedding" value={form.title} onChange={set('title')} />
+            </Field>
+            <Field label="Bride's name"><input className={inputCls} value={form.brideName} onChange={set('brideName')} /></Field>
+            <Field label="Groom's name"><input className={inputCls} value={form.groomName} onChange={set('groomName')} /></Field>
+            <Field label="Date *"><input className={inputCls} type="date" required value={form.eventDate} onChange={set('eventDate')} /></Field>
+            <Field label="Time"><input className={inputCls} placeholder="17:00" value={form.eventTime} onChange={set('eventTime')} /></Field>
+            <Field label="Venue"><input className={inputCls} placeholder="Grand Ballroom" value={form.venueName} onChange={set('venueName')} /></Field>
+            <Field label="City or address"><input className={inputCls} placeholder="Phnom Penh, Cambodia" value={form.location} onChange={set('location')} /></Field>
+            <Field label="Google Maps link" hint="Shown on every invitation." className="sm:col-span-2">
+              <input className={inputCls} placeholder="https://maps.google.com/?q=..." value={form.mapUrl} onChange={set('mapUrl')} />
+            </Field>
+            <Field label="Budget"><input className={inputCls} type="number" min="0" step="0.01" value={form.budget} onChange={set('budget')} /></Field>
+            <Field label="Currency">
+              <select className={inputCls} value={form.currency} onChange={set('currency')}>
+                <option value="USD">USD ($)</option>
+                <option value="KHR">KHR (៛)</option>
+              </select>
+            </Field>
+            <Field label="Cover image URL" className="sm:col-span-2"><input className={inputCls} placeholder="https://..." value={form.coverImageUrl} onChange={set('coverImageUrl')} /></Field>
+            <Field label="Telegram chat ID" hint="Optional. Needed for gift and reminder alerts." className="sm:col-span-2">
+              <input className={inputCls} placeholder="-100123456789" value={form.telegramChatId} onChange={set('telegramChatId')} />
+            </Field>
+            <div className="mt-2 flex gap-2 sm:col-span-2">
+              <button type="submit" disabled={saving} className={btnPrimary}>{saving ? 'Saving...' : editingId ? 'Save changes' : 'Create wedding'}</button>
+              <button type="button" className={btnSecondary} onClick={closeForm}>Cancel</button>
+            </div>
+          </form>
+        </Drawer>
+      )}
     </div>
   );
 }
-
