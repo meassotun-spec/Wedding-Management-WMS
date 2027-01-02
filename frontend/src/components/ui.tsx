@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowRight, CheckCircle2, Heart, Lock, X, type LucideIcon } from 'lucide-react';
+import { useI18n } from '@/lib/i18n';
 
 /* ---------- Buttons & inputs ---------- */
 
@@ -231,10 +232,11 @@ export function Notice({
   );
 }
 
-export function LoadingState({ label = 'Loading...' }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
     <div role="status" className="space-y-4">
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{label ?? t('Loading...')}</span>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-line/70" />)}
       </div>
@@ -267,28 +269,30 @@ export function EmptyState({
 }
 
 export function EmptyWeddingState() {
+  const { t } = useI18n();
   return (
     <Card>
       <EmptyState
         icon={Heart}
-        title="Select or create a wedding first"
+        title={t('Select or create a wedding first')}
         action={
           <Link href="/dashboard/weddings" className={btnPrimary}>
-            Go to Weddings <ArrowRight className="h-4 w-4" />
+            {t('Go to Weddings')} <ArrowRight className="h-4 w-4" />
           </Link>
         }
       >
-        Everything here belongs to a wedding. Choose one from the menu, or create your first profile.
+        {t('Everything here belongs to a wedding. Choose one from the menu, or create your first profile.')}
       </EmptyState>
     </Card>
   );
 }
 
 export function AccessDenied({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   return (
     <div role="alert">
       <Card>
-        <EmptyState icon={Lock} title="Access denied">{children}</EmptyState>
+        <EmptyState icon={Lock} title={t('Access denied')}>{children}</EmptyState>
       </Card>
     </div>
   );
@@ -361,6 +365,7 @@ export function Drawer({
   error?: string;
   children: React.ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <Dialog open={open} onClose={onClose} className="drawer" label={title}>
       <div className="flex h-full flex-col">
@@ -369,12 +374,12 @@ export function Drawer({
             <h2 className="text-lg font-semibold">{title}</h2>
             {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
           </div>
-          <button type="button" className={btnGhost} onClick={onClose} aria-label="Close panel">
+          <button type="button" className={btnGhost} onClick={onClose} aria-label={t('Close panel')}>
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-          {error && <Notice tone="danger">{error}</Notice>}
+          {error && <Notice tone="danger">{t(error)}</Notice>}
           {children}
         </div>
       </div>
@@ -406,6 +411,7 @@ type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
 const ConfirmContext = createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const [request, setRequest] = useState<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null);
 
   const confirm = useCallback<ConfirmFn>(
@@ -423,13 +429,13 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <Modal open={request !== null} onClose={() => finish(false)} label={request?.title ?? 'Confirm'}>
+      <Modal open={request !== null} onClose={() => finish(false)} label={request?.title ?? t('Confirm')}>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{request?.title}</h2>
         {request?.body && <p className="mt-2 text-sm text-muted">{request.body}</p>}
         <div className="mt-6 flex justify-end gap-2">
-          <button type="button" className={btnSecondary} onClick={() => finish(false)}>Cancel</button>
+          <button type="button" className={btnSecondary} onClick={() => finish(false)}>{t('Cancel')}</button>
           <button type="button" className={danger ? btnDangerSolid : btnPrimary} onClick={() => finish(true)}>
-            {request?.confirmLabel ?? 'Delete'}
+            {request?.confirmLabel ?? t('Delete')}
           </button>
         </div>
       </Modal>

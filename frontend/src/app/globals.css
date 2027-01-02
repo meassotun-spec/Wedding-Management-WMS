@@ -241,3 +241,9 @@
   main { padding: 0 !important; width: 100% !important; max-width: none !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Khmer stacks marks above and below each letter, so large text needs more height and no tightening. */
+html[lang='km'] :is(h1, h2, h3, .tracking-tight) {
+  letter-spacing: normal;
+  line-height: 1.5;
+}

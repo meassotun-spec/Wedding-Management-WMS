@@ -68,11 +68,13 @@ export function fmtGiftTotals(totals: GiftTotals | null | undefined, weddingCurr
   return `${fmtCurrency(main, weddingCurrency)} + ${fmtCurrency(extra, other)}`;
 }
 
+type Translate = (text: string, vars?: Record<string, string>) => string;
+
 /** Net is in the wedding currency; says so when gifts in the other currency are left out. */
-export function fmtNetAfterGifts(net: number, totals: GiftTotals | null | undefined, weddingCurrency: 'USD' | 'KHR' = 'USD'): string {
+export function fmtNetAfterGifts(net: number, totals: GiftTotals | null | undefined, weddingCurrency: 'USD' | 'KHR', t: Translate): string {
   const other = weddingCurrency === 'USD' ? 'KHR' : 'USD';
-  const note = Number(totals?.[other] ?? 0) > 0 ? ` (${other} gifts not counted)` : '';
-  return `Net after expenses: ${fmtCurrency(net, weddingCurrency)}${note}`;
+  const note = Number(totals?.[other] ?? 0) > 0 ? ` ${t('({currency} gifts not counted)', { currency: other })}` : '';
+  return `${t('Net after expenses: {amount}', { amount: fmtCurrency(net, weddingCurrency) })}${note}`;
 }
 
 export function daysUntil(dateStr?: string | null): number | null {
@@ -83,11 +85,15 @@ export function daysUntil(dateStr?: string | null): number | null {
   return Math.ceil((target.getTime() - today.getTime()) / 86400000);
 }
 
+const KM_DAYS = ['អាទិត្យ', 'ចន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'];
+export const KM_MONTHS = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
+
 /** "2027-02-14" -> "Sun, 14 Feb 2027". Falls back to the raw value if it is not a date. */
-export function fmtDate(dateStr?: string | null): string {
+export function fmtDate(dateStr?: string | null, lang: 'en' | 'km' = 'en'): string {
   if (!dateStr) return '—';
   const date = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(date.getTime())) return dateStr;
+  if (lang === 'km') return `${KM_DAYS[date.getDay()]} ${date.getDate()} ${KM_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
   return new Intl.DateTimeFormat('en-GB', {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
   }).format(date);
@@ -98,10 +104,8 @@ export function fmtKhmerDate(dateStr?: string | null): string {
   if (!dateStr) return '';
   const date = new Date(`${dateStr.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(date.getTime())) return '';
-  const weekday = ['អាទិត្យ', 'ចន្ទ', 'អង្គារ', 'ពុធ', 'ព្រហស្បតិ៍', 'សុក្រ', 'សៅរ៍'][date.getDay()];
-  const month = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'][date.getMonth()];
   const digits = (n: number) => String(n).replace(/\d/g, (d) => '០១២៣៤៥៦៧៨៩'[Number(d)]);
-  return `ថ្ងៃ${weekday} ទី${digits(date.getDate())} ខែ${month} ឆ្នាំ${digits(date.getFullYear())}`;
+  return `ថ្ងៃ${KM_DAYS[date.getDay()]} ទី${digits(date.getDate())} ខែ${KM_MONTHS[date.getMonth()]} ឆ្នាំ${digits(date.getFullYear())}`;
 }
 
 /** "deposit_paid" -> "Deposit paid". */

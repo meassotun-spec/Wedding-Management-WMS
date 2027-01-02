@@ -7,7 +7,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
-import { apiFetch, errorMessage, fmtDate, humanize } from '@/lib/api';
+import { apiFetch, errorMessage, humanize } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
 import { revealRow } from '@/lib/reveal';
 
 export type SearchPage = { href: string; label: string; icon: LucideIcon };
@@ -40,6 +41,7 @@ const MIN_LENGTH = 2;
 type Option = { key: string; group: string; icon: LucideIcon; title: string; detail: string; go: () => void };
 
 export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
+  const { t, date } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const { weddings, activeWeddingId, setActiveWeddingId, refreshWeddings } = useAuth();
@@ -102,18 +104,18 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
   };
 
   const describe = (hit: Hit) => {
-    const detail = ['wedding', 'reminder'].includes(hit.type) ? fmtDate(hit.detail)
-      : hit.type === 'photo' ? humanize(hit.detail) : hit.detail;
+    const detail = ['wedding', 'reminder'].includes(hit.type) ? date(hit.detail)
+      : hit.type === 'photo' ? t(humanize(hit.detail)) : hit.detail;
     return [detail, hit.wedding_title].filter(Boolean).join(' · ');
   };
 
   const options: Option[] = !ready ? [] : [
     ...pages
-      .filter((page) => page.label.toLowerCase().includes(query.toLowerCase()))
-      .map((page) => ({ key: page.href, group: 'Pages', icon: page.icon, title: page.label, detail: '', go: () => goTo(page.href) })),
+      .filter((page) => [page.label, t(page.label)].some((label) => label.toLowerCase().includes(query.toLowerCase())))
+      .map((page) => ({ key: page.href, group: t('Pages'), icon: page.icon, title: t(page.label), detail: '', go: () => goTo(page.href) })),
     ...(loading ? [] : reply.hits).map((hit) => ({
       key: `${hit.type}-${hit.id}`,
-      group: TYPES[hit.type].label,
+      group: t(TYPES[hit.type].label),
       icon: TYPES[hit.type].icon,
       title: hit.title,
       detail: describe(hit),
@@ -156,12 +158,12 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
           ref={input}
           type="text"
           role="combobox"
-          aria-label="Search everything"
+          aria-label={t('Search everything')}
           aria-expanded={showList}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={showList && options[current] ? `${listId}-${current}` : undefined}
-          placeholder="Search guests, tables, gifts..."
+          placeholder={t('Search guests, tables, gifts...')}
           autoComplete="off"
           spellCheck={false}
           maxLength={100}
@@ -172,7 +174,7 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
           onKeyDown={onKeyDown}
         />
         {text ? (
-          <button type="button" aria-label="Clear search" onClick={() => { setText(''); input.current?.focus(); }} className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:bg-sunken">
+          <button type="button" aria-label={t('Clear search')} onClick={() => { setText(''); input.current?.focus(); }} className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:bg-sunken">
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         ) : (
@@ -182,7 +184,7 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
 
       {showList && (
         <div className="absolute inset-x-2 top-[3.75rem] z-30 overflow-hidden rounded-xl border border-line bg-surface shadow-float sm:inset-x-0 sm:top-full sm:mt-2">
-          <div ref={list} id={listId} role="listbox" aria-label="Search results" className="max-h-[min(28rem,70dvh)] overflow-y-auto p-2 empty:hidden">
+          <div ref={list} id={listId} role="listbox" aria-label={t('Search results')} className="max-h-[min(28rem,70dvh)] overflow-y-auto p-2 empty:hidden">
             {groups.map((group) => (
               <div key={group} role="group" aria-label={group} className="pb-1">
                 <p className="px-3 py-1.5 text-[13px] text-muted" aria-hidden="true">{group}</p>
@@ -210,9 +212,9 @@ export function GlobalSearch({ pages }: { pages: SearchPage[] }) {
             ))}
           </div>
           <p role="status" className="px-5 py-4 text-sm text-muted empty:hidden">
-            {loading ? 'Searching...'
-              : reply.error ? `Search failed: ${reply.error}`
-                : options.length === 0 ? `Nothing found for "${query}".` : ''}
+            {loading ? t('Searching...')
+              : reply.error ? t('Search failed: {error}', { error: t(reply.error) })
+                : options.length === 0 ? t('Nothing found for "{query}".', { query }) : ''}
           </p>
         </div>
       )}

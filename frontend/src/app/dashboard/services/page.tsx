@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useAuth } from '@/components/auth-context';
 import { apiFetch, errorMessage, fmtCurrency, humanize as label } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
 import {
   AccessDenied, Badge, Card, Drawer, EmptyState, EmptyWeddingState, Field, LoadingState, Notice, PageHeader,
   btnDanger, btnGhost, btnPrimary, btnSecondary, inputCls, useConfirm,
@@ -111,10 +112,11 @@ function makePayload(form: ServiceForm, vendors: Vendor[], originalVendorId: str
 }
 
 export default function ServicesPage() {
+  const { t } = useI18n();
   const { user, weddings, activeWeddingId, activeWedding } = useAuth();
 
   if (!activeWeddingId) return <EmptyWeddingState />;
-  if (!user) return <LoadingState label="Loading your account..." />;
+  if (!user) return <LoadingState label={t('Loading your account...')} />;
 
   const wedding = weddings?.find((item) => String(item.id) === String(activeWeddingId));
   const mode = getMode(user.role, wedding?.access_role);
@@ -122,8 +124,8 @@ export default function ServicesPage() {
   if (!mode) {
     return (
       <div>
-        <PageHeader eyebrow="Scope #2" title="Services & Decoration" description="Manage wedding services." />
-        <AccessDenied>Only the wedding owner, admin or assigned vendors can access this page.</AccessDenied>
+        <PageHeader eyebrow="Scope #2" title={t('Services & Decoration')} description={t('Manage wedding services.')} />
+        <AccessDenied>{t('Only the wedding owner, admin or assigned vendors can access this page.')}</AccessDenied>
       </div>
     );
   }
@@ -142,6 +144,7 @@ export default function ServicesPage() {
 function ServicesWorkspace({
   weddingId, userId, mode, currency,
 }: { weddingId: string; userId: string; mode: Mode; currency: Currency }) {
+  const { t } = useI18n();
   const isManager = mode === 'manager';
   const canEdit = useAuth().can('services', 'manage');
   const [items, setItems] = useState<Service[]>([]);
@@ -275,7 +278,7 @@ function ServicesWorkspace({
         body: JSON.stringify(payload),
       });
       resetForm();
-      setMessage(isEditing ? 'Service updated.' : 'Service added.');
+      setMessage(isEditing ? t('Service updated.') : t('Service added.'));
       refresh();
     });
   };
@@ -290,18 +293,18 @@ function ServicesWorkspace({
       });
       // Avoid overwriting a newer status if this row is currently being edited.
       if (editingId === item.id) setForm((previous) => ({ ...previous, status }));
-      setMessage('Service status updated.');
+      setMessage(t('Service status updated.'));
       refresh();
     }, true);
   };
 
   const deleteService = async (item: Service) => {
     if (!isManager || loading || actionLock.current) return;
-    if (!(await confirm({ title: `Delete ${item.name}?`, body: 'This cannot be undone.', confirmLabel: 'Delete service' }))) return;
+    if (!(await confirm({ title: t('Delete {name}?', { name: item.name }), body: t('This cannot be undone.'), confirmLabel: t('Delete service') }))) return;
     await runAction(async () => {
       await apiFetch(`${path}/${item.id}`, { method: 'DELETE' });
       if (editingId === item.id) resetForm();
-      setMessage('Service deleted.');
+      setMessage(t('Service deleted.'));
       refresh();
     }, true);
   };
@@ -315,49 +318,39 @@ function ServicesWorkspace({
     <div>
       <PageHeader
         eyebrow="Scope #2"
-        title="Services & Decoration"
+        title={t('Services & Decoration')}
         description={loading || loadError
-          ? (isManager ? 'Manage wedding services and vendor assignments.' : 'View your assigned services.')
-          : `${isManager ? 'Total active service cost' : 'Your assigned active service cost'}: ${fmtCurrency(totalCost, currency)}`}
+          ? (isManager ? t('Manage wedding services and vendor assignments.') : t('View your assigned services.'))
+          : isManager ? t('Total active service cost: {amount}', { amount: fmtCurrency(totalCost, currency) }) : t('Your assigned active service cost: {amount}', { amount: fmtCurrency(totalCost, currency) })}
         actions={isManager && canEdit && !loadError && (
           <button type="button" className={btnPrimary} onClick={() => { setError(''); setMessage(''); setFormOpen(true); }}>
-            <Plus className="h-4 w-4" /> Add service
+            <Plus className="h-4 w-4" /> {t('Add service')}
           </button>
         )}
       />
 
-      {error && !formOpen && <Notice tone="danger">{error}</Notice>}
-      {message && <Notice tone="success">{message}</Notice>}
-      {loadError && (
-        <Notice tone="danger">
-          Could not load services: {loadError}{' '}
-          <button type="button" className="underline" disabled={busy} onClick={refresh}>Retry</button>
-        </Notice>
-      )}
-      {!isManager && canEdit && (
-        <Notice tone="info">
-          You can move your assigned services to Booked or Completed where allowed. The wedding owner manages everything else.
-        </Notice>
-      )}
+      {error && !formOpen && <Notice tone="danger">{t(error)}</Notice>}
+      {message && <Notice tone="success">{t(message)}</Notice>}
+      {loadError && (<Notice tone="danger">
+          {t('Could not load services:')} {t(loadError)}{' '}
+          <button type="button" className="underline" disabled={busy} onClick={refresh}>{t('Retry')}</button>
+        </Notice>)}
+      {!isManager && canEdit && (<Notice tone="info">
+          {t('You can move your assigned services to Booked or Completed where allowed. The wedding owner manages everything else.')}
+        </Notice>)}
 
-      {!loadError && (
-        <Card flush>
-          {loading ? (
-            <p role="status" className="px-5 py-12 text-center text-sm text-muted">Loading services...</p>
-          ) : items.length === 0 ? (
-            <EmptyState
+      {!loadError && (<Card flush>
+          {loading ? (<p role="status" className="px-5 py-12 text-center text-sm text-muted">{t('Loading services...')}</p>) : items.length === 0 ? (<EmptyState
               icon={Sparkles}
-              title={isManager ? 'No services yet' : 'No services assigned to you yet'}
-              action={isManager && canEdit && <button type="button" className={btnPrimary} onClick={() => setFormOpen(true)}><Plus className="h-4 w-4" /> Add service</button>}
+              title={isManager ? t('No services yet') : t('No services assigned to you yet')}
+              action={isManager && canEdit && <button type="button" className={btnPrimary} onClick={() => setFormOpen(true)}><Plus className="h-4 w-4" /> {t('Add service')}</button>}
             >
-              {isManager ? 'Add the venue, catering, decor and everyone else you are booking.' : 'The wedding owner assigns services to you.'}
-            </EmptyState>
-          ) : (
-            <table className="data-table">
+              {isManager ? t('Add the venue, catering, decor and everyone else you are booking.') : t('The wedding owner assigns services to you.')}
+            </EmptyState>) : (<table className="data-table">
               <thead>
                 <tr>
-                  <th>Service</th><th>Vendor</th><th className="num">Qty × unit</th><th className="num">Total</th><th>Status</th>
-                  {isManager && canEdit && <th><span className="sr-only">Actions</span></th>}
+                  <th>{t('Service')}</th><th>{t('Vendor')}</th><th className="num">{t('Qty × unit')}</th><th className="num">{t('Total')}</th><th>{t('Status')}</th>
+                  {isManager && canEdit && <th><span className="sr-only">{t('Actions')}</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -367,95 +360,84 @@ function ServicesWorkspace({
                     <tr key={item.id} id={`service-${item.id}`}>
                       <td>
                         <p className="font-medium">{item.name}</p>
-                        <p className="text-[13px] text-muted">{label(item.category)}</p>
+                        <p className="text-[13px] text-muted">{t(label(item.category))}</p>
                         {item.notes && <p className="mt-1 max-w-xs whitespace-pre-wrap break-words text-[13px] text-muted">{item.notes}</p>}
                       </td>
-                      <td data-label="Vendor">
+                      <td data-label={t('Vendor')}>
                         <div className="min-w-0">
                           {item.vendor_name || '—'}
                           {item.vendor_phone && <p className="text-[13px] text-muted">{item.vendor_phone}</p>}
-                          {isManager && (
-                            <p className="text-[13px] text-muted">
-                              {item.vendor_user_id == null ? 'No linked account' : vendorsLoading || vendorsError
-                                ? 'Linked account'
-                                : vendors.some((vendor) => String(vendor.id) === String(item.vendor_user_id)) ? 'Linked account' : 'Linked vendor unavailable'}
-                            </p>
-                          )}
+                          {isManager && (<p className="text-[13px] text-muted">
+                              {item.vendor_user_id == null ? t('No linked account') : vendorsLoading || vendorsError
+                                ? t('Linked account')
+                                : vendors.some((vendor) => String(vendor.id) === String(item.vendor_user_id)) ? t('Linked account') : t('Linked vendor unavailable')}
+                            </p>)}
                         </div>
                       </td>
-                      <td data-label="Qty × unit" className="num">{item.quantity} × {fmtCurrency(Number(item.unit_cost), currency)}</td>
-                      <td data-label="Total" className="num font-medium">{fmtCurrency(Number(item.total_cost), currency)}</td>
-                      <td data-label="Status">
+                      <td data-label={t('Qty × unit')} className="num">{item.quantity} × {fmtCurrency(Number(item.unit_cost), currency)}</td>
+                      <td data-label={t('Total')} className="num font-medium">{fmtCurrency(Number(item.total_cost), currency)}</td>
+                      <td data-label={t('Status')}>
                         <span>
-                          {canEdit && statuses.length > 1 ? (
-                            <select
-                              aria-label={`Status for ${item.name}`}
+                          {canEdit && statuses.length > 1 ? (<select
+                              aria-label={t('Status for {name}', { name: item.name })}
                               className="select-sm"
                               value={item.status}
                               disabled={busy || loading}
                               onChange={(e) => void updateStatus(item, e.target.value)}
                             >
-                              {statuses.map((status) => <option key={status} value={status}>{label(status)}</option>)}
-                            </select>
-                          ) : <Badge tone={item.status === 'completed' ? 'success' : 'neutral'}>{label(item.status)}</Badge>}
+                              {statuses.map((status) => <option key={status} value={status}>{t(label(status))}</option>)}
+                            </select>) : <Badge tone={item.status === 'completed' ? 'success' : 'neutral'}>{t(label(item.status))}</Badge>}
                         </span>
                       </td>
-                      {isManager && canEdit && (
-                        <td>
+                      {isManager && canEdit && (<td>
                           <div className="flex gap-1 sm:justify-end">
-                            <button type="button" className={btnGhost} disabled={busy || loading} onClick={() => startEdit(item)} aria-label={`Edit ${item.name}`} title="Edit">
+                            <button type="button" className={btnGhost} disabled={busy || loading} onClick={() => startEdit(item)} aria-label={t('Edit {name}', { name: item.name })} title={t('Edit')}>
                               <Pencil className="h-4 w-4" />
                             </button>
-                            <button type="button" className={btnDanger} disabled={busy || loading} onClick={() => void deleteService(item)} aria-label={`Delete ${item.name}`} title="Delete">
+                            <button type="button" className={btnDanger} disabled={busy || loading} onClick={() => void deleteService(item)} aria-label={t('Delete {name}', { name: item.name })} title={t('Delete')}>
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
-                        </td>
-                      )}
+                        </td>)}
                     </tr>
                   );
                 })}
               </tbody>
-            </table>
-          )}
-        </Card>
-      )}
+            </table>)}
+        </Card>)}
 
-      {isManager && (
-        <Drawer open={formOpen} onClose={closeForm} title={editingId === null ? 'Add service' : 'Edit service'} error={error}>
-          {vendorsError && (
-            <Notice tone="danger">
-              Could not load vendors: {vendorsError}{' '}
-              <button type="button" className="underline" disabled={busy} onClick={refresh}>Retry</button>
-            </Notice>
-          )}
+      {isManager && (<Drawer open={formOpen} onClose={closeForm} title={editingId === null ? t('Add service') : t('Edit service')} error={error}>
+          {vendorsError && (<Notice tone="danger">
+              {t('Could not load vendors:')} {t(vendorsError)}{' '}
+              <button type="button" className="underline" disabled={busy} onClick={refresh}>{t('Retry')}</button>
+            </Notice>)}
           <form onSubmit={saveService}>
             <fieldset disabled={formDisabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
-              <Field label="Service or decor name *" className="sm:col-span-2">
-                <input className={inputCls} required maxLength={160} placeholder="Stage flowers" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <Field label={t('Service or decor name *')} className="sm:col-span-2">
+                <input className={inputCls} required maxLength={160} placeholder={t('Stage flowers')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Field>
-              <Field label="Category">
+              <Field label={t('Category')}>
                 <select className={inputCls} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                  {CATEGORIES.map((category) => <option key={category} value={category}>{label(category)}</option>)}
+                  {CATEGORIES.map((category) => <option key={category} value={category}>{t(label(category))}</option>)}
                 </select>
               </Field>
-              <Field label="Status">
+              <Field label={t('Status')}>
                 <select className={inputCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                  {STATUSES.map((status) => <option key={status} value={status}>{label(status)}</option>)}
+                  {STATUSES.map((status) => <option key={status} value={status}>{t(label(status))}</option>)}
                 </select>
               </Field>
-              <Field label="Quantity *">
+              <Field label={t('Quantity *')}>
                 <input className={inputCls} type="number" min="1" max="4294967295" step="1" required value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
               </Field>
-              <Field label={`Unit cost (${currency || 'USD'}) *`}>
+              <Field label={t('Unit cost ({currency}) *', { currency: currency || t('USD') })}>
                 <input className={inputCls} type="number" min="0" max="9999999999.99" step="0.01" required value={form.unitCost} onChange={(e) => setForm({ ...form, unitCost: e.target.value })} />
               </Field>
               <Field
-                label="Vendor account"
+                label={t('Vendor account')}
                 className="sm:col-span-2"
-                hint={vendorsLoading ? 'Loading vendors...' : vendors.length === 0
-                  ? 'To link an account, first add the vendor to the team on the Weddings page.'
-                  : 'Linked vendors can see this service and update its status.'}
+                hint={vendorsLoading ? t('Loading vendors...') : vendors.length === 0
+                  ? t('To link an account, first add the vendor to the team on the Weddings page.')
+                  : t('Linked vendors can see this service and update its status.')}
               >
                 <select className={inputCls} value={form.vendorUserId} onChange={(e) => {
                   const vendorId = e.target.value;
@@ -466,34 +448,31 @@ function ServicesWorkspace({
                     vendorName: vendor?.full_name ?? previous.vendorName,
                   }));
                 }}>
-                  <option value="">No linked account</option>
-                  {form.vendorUserId && !selectedVendor && (
-                    <option value={form.vendorUserId} disabled>Previously assigned vendor (unavailable)</option>
-                  )}
+                  <option value="">{t('No linked account')}</option>
+                  {form.vendorUserId && !selectedVendor && (<option value={form.vendorUserId} disabled>{t('Previously assigned vendor (unavailable)')}</option>)}
                   {vendors.map((vendor) => (
                     <option key={vendor.id} value={String(vendor.id)}>{vendor.full_name} — {vendor.email}</option>
                   ))}
                 </select>
               </Field>
-              <Field label="Vendor name">
+              <Field label={t('Vendor name')}>
                 <input className={inputCls} maxLength={150} readOnly={Boolean(selectedVendor)} value={selectedVendor?.full_name ?? form.vendorName} onChange={(e) => setForm({ ...form, vendorName: e.target.value })} />
               </Field>
-              <Field label="Vendor phone">
+              <Field label={t('Vendor phone')}>
                 <input className={inputCls} maxLength={40} type="tel" value={form.vendorPhone} onChange={(e) => setForm({ ...form, vendorPhone: e.target.value })} />
               </Field>
-              <Field label="Notes" className="sm:col-span-2">
+              <Field label={t('Notes')} className="sm:col-span-2">
                 <textarea rows={3} className={inputCls} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
               </Field>
               <div className="mt-2 flex gap-2 sm:col-span-2">
                 <button type="submit" className={btnPrimary} disabled={formDisabled}>
-                  {busy ? 'Saving...' : editingId === null ? 'Add service' : 'Save changes'}
+                  {busy ? t('Saving...') : editingId === null ? t('Add service') : t('Save changes')}
                 </button>
-                <button type="button" className={btnSecondary} onClick={closeForm}>Cancel</button>
+                <button type="button" className={btnSecondary} onClick={closeForm}>{t('Cancel')}</button>
               </div>
             </fieldset>
           </form>
-        </Drawer>
-      )}
+        </Drawer>)}
     </div>
   );
 }
