@@ -55,7 +55,6 @@ export default function LoginPage() {
           <h1 className="max-w-lg text-5xl font-semibold leading-[1.08] tracking-tight">Plan every detail with calm precision.</h1>
           <p className="mt-5 max-w-md text-white/85">One workspace for couples, agencies and vendors, from the first invitation to the last gift.</p>
         </div>
-        <p className="w-fit rounded-lg bg-brand-deep px-3 py-1.5 text-sm text-white/85">Demo seed password: Password123!</p>
       </div>
 
       <div className="flex flex-col p-4 sm:p-8">
