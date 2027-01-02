@@ -124,6 +124,13 @@ export class AuthService {
     return this.createSession({ ...user, password_hash: passwordHash });
   }
 
+  private async countActiveAdmins() {
+    const row = await this.db.queryOne<{ total: number }>(
+      "SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND status = 'active'",
+    );
+    return Number(row?.total ?? 0);
+  }
+
   private async findById(userId: number) {
     const user = await this.db.queryOne<UserRow>(
       'SELECT id, full_name, email, phone, password_hash, role, status FROM users WHERE id = ?',
@@ -154,6 +161,10 @@ export class AuthService {
       [userId],
     );
     if (!user) throw new UnauthorizedException('User not found.');
-    return { ...user, permissions: await this.permissions.forRole(user.role) };
+    return {
+      ...user,
+      permissions: await this.permissions.forRole(user.role),
+      only_admin: user.role === 'admin' && (await this.countActiveAdmins()) <= 1,
+    };
   }
 }

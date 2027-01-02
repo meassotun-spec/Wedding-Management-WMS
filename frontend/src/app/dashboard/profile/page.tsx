@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/components/auth-context';
 import { useAction, useApi } from '@/components/use-api';
 import { apiFetch } from '@/lib/api';
@@ -68,12 +69,12 @@ export default function ProfilePage() {
           <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Saving...' : 'Save'}</button>
         </form>
       </section>
-      <DeleteAccount userId={me.id} />
+      <DeleteAccount userId={me.id} onlyAdmin={me.only_admin} />
     </>
   );
 }
 
-function DeleteAccount({ userId }: { userId: number }) {
+function DeleteAccount({ userId, onlyAdmin }: { userId: number; onlyAdmin: boolean }) {
   const { weddings, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
@@ -100,9 +101,16 @@ function DeleteAccount({ userId }: { userId: number }) {
     <section>
       <SectionHeading title="Delete account" description="Delete your account and every wedding you own" />
       <div className="rounded-xl border border-danger/25 bg-danger-soft p-4 text-danger">
-        <p className="font-medium">Warning</p>
-        <p className="mt-0.5 text-sm">Please proceed with caution, this cannot be undone.</p>
-        <button type="button" className={`${btnDangerSolid} mt-4`} onClick={() => setOpen(true)}>Delete account</button>
+        <p className="font-medium">{onlyAdmin ? 'You are the only admin' : 'Warning'}</p>
+        <p id="delete-note" className="mt-0.5 text-sm">
+          {onlyAdmin ? (
+            <>
+              This account can&apos;t be deleted until someone else is an admin. You can change a person&apos;s role in{' '}
+              <Link href="/dashboard/admin" className="font-medium underline underline-offset-4">Admin &amp; CMS</Link>.
+            </>
+          ) : 'Please proceed with caution, this cannot be undone.'}
+        </p>
+        <button type="button" disabled={onlyAdmin} aria-describedby="delete-note" className={`${btnDangerSolid} mt-4`} onClick={() => setOpen(true)}>Delete account</button>
       </div>
 
       <Modal open={open} onClose={close} label="Delete your account?">
